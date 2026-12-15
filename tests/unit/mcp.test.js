@@ -332,3 +332,41 @@ test('a request that could not be sent fails at once and leaves no timer behind'
     process.off('unhandledRejection', onUnhandled);
   }
 });
+
+// --- narrowing a server --------------------------------------------------------
+
+test('a block with no command or url refines the server of that name', () => {
+  // So a repository can narrow a global server without repeating its token.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peasant-mcp-'));
+  try {
+    const user = path.join(dir, 'user.json');
+    const project = path.join(dir, 'project.json');
+    fs.writeFileSync(user, JSON.stringify({ mcpServers: {
+      remote: { url: 'https://x/mcp', headers: { authorization: 'Bearer t' } },
+    } }));
+    fs.writeFileSync(project, JSON.stringify({ mcpServers: {
+      remote: { tools: ['a', 'b'] },
+      stray: { tools: ['c'] },
+    } }));
+    const { servers, problems } = loadServers({ files: [user, project] });
+    assert.deepEqual(servers.get('remote'), {
+      url: 'https://x/mcp', headers: { authorization: 'Bearer t' }, tools: ['a', 'b'],
+      source: user, refinedBy: project,
+    });
+    assert.deepEqual(problems, []);
+    assert.deepEqual(servers.get('stray'), { tools: ['c'], source: project }, 'nothing to refine: kept, to fail by name');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('"tools" offers only the named tools, and names the ones that do not exist', () => {
+  const client = { name: 'demo', tools: [{ name: 'echo-text' }, { name: 'write_thing' }, { name: 'other' }] };
+  const config = new Map([['demo', { tools: ['echo-text', 'other', 'typo'], alwaysAllow: ['*'] }]]);
+  const { tools, alwaysAllow, unknown } = adaptAll([client], { config });
+  assert.deepEqual(tools.map((t) => t.name), ['mcp_demo_echo_text', 'mcp_demo_other']);
+  assert.deepEqual(alwaysAllow, ['mcp_demo_echo_text', 'mcp_demo_other'], 'alwaysAllow cannot reach a tool not offered');
+  assert.deepEqual(unknown, [{ name: 'demo', error: '"tools" names typo, which demo does not offer' }]);
+
+  const all = adaptAll([client]);
+  assert.equal(all.tools.length, 3, 'with no "tools", every tool is offered');
+  assert.deepEqual(all.unknown, []);
+});

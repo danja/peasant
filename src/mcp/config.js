@@ -14,6 +14,13 @@
 //       "files":  { "command": "npx", "args": ["-y", "@x/server"], "env": {} },
 //       "remote": { "url": "https://example.com/mcp", "headers": {} }
 //   } }
+//
+// A later block that names neither command nor url REFINES the server of that
+// name instead of replacing it: its fields are laid over the earlier block's.
+// So a repository can narrow a global server to the tools it needs
+// ({ "valis": { "tools": [...] } }) without repeating its command, its URL or
+// a token in its headers. With nothing earlier to refine, it is kept as it is
+// and fails at connection, by name, for want of a command or url.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -53,6 +60,12 @@ export function loadServers(options = {}) {
 
     for (const [name, config] of Object.entries(block)) {
       if (config?.disabled === true) { servers.delete(name); continue; }
+      const refines = config && typeof config === 'object' && !config.command && !config.url;
+      if (refines && servers.has(name)) {
+        const base = servers.get(name);
+        servers.set(name, { ...base, ...config, source: base.source, refinedBy: file });
+        continue;
+      }
       servers.set(name, { ...config, source: file });
     }
   }

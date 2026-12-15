@@ -35,6 +35,26 @@ than a preference to guess at. `"disabled": true` removes a server. A malformed
 file is reported by name — silently ignoring it means a server that simply never
 appears and nothing saying why.
 
+### Offering fewer tools
+
+Every tool's schema is resent on every turn. A server with seventy tools costs
+thousands of tokens a turn, though a task uses a handful. `tools` lists the
+server's own tool names to offer; the rest are left out:
+
+```json
+{ "mcpServers": { "valis": { "url": "http://localhost:7676/mcp", "tools": ["read_song", "render_song"] } } }
+```
+
+A name the server does not offer is reported by `peasant mcp`, not skipped.
+
+A block in a later file that names neither `command` nor `url` refines the
+server of that name instead of replacing it, so a repository can narrow a
+global server without repeating its command, URL or token:
+
+```json
+{ "mcpServers": { "valis": { "tools": ["read_song", "render_song"] }, "reaper": { "disabled": true } } }
+```
+
 `peasant mcp` lists what loaded, what each server offers, and which tools will
 ask before running.
 

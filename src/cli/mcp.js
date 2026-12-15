@@ -2,6 +2,7 @@
 
 import { loadServers, configFiles } from '../mcp/config.js';
 import { connectServers, closeServers } from '../mcp/connect.js';
+import { offeredBy } from '../mcp/adapt.js';
 import { workspaceRoot } from '../tools/paths.js';
 
 export async function mcp(term, env, { signal } = {}) {
@@ -39,9 +40,13 @@ export async function mcp(term, env, { signal } = {}) {
       const info = client.serverInfo;
       // padEnd only pads; a name longer than the column runs into what
       // follows, which is how "codebase-memory" and its version became one word.
+      const { offered } = offeredBy(client, servers.get(client.name));
+      const count = offered.length === client.tools.length
+        ? `${client.tools.length} tools`
+        : `${offered.length} of ${client.tools.length} tools offered`;
       term.line(`${term.paint(client.name.padEnd(14), 'bold')} `
-        + term.paint(`${info?.name ?? 'unknown'} ${info?.version ?? ''} · ${client.tools.length} tools`, 'grey'));
-      for (const tool of client.tools) {
+        + term.paint(`${info?.name ?? 'unknown'} ${info?.version ?? ''} · ${count}`, 'grey'));
+      for (const tool of offered) {
         const adapted = tools.find((x) => x.description.includes(`[${client.name}]`)
           && x.name.endsWith(tool.name.toLowerCase().replace(/[^a-z0-9_]+/g, '_')));
         const permitted = adapted && alwaysAllow.includes(adapted.name);

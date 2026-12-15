@@ -25,8 +25,8 @@ export async function connectServers({ env = process.env, cwd = process.cwd(), s
     }
   }
 
-  const { tools, alwaysAllow } = adaptAll(clients, { config: servers });
-  return { clients, failed, tools, alwaysAllow };
+  const { tools, alwaysAllow, unknown } = adaptAll(clients, { config: servers });
+  return { clients, failed: [...failed, ...unknown], tools, alwaysAllow };
 }
 
 export async function closeServers(clients) {

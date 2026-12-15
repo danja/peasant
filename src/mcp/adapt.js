@@ -65,15 +65,34 @@ export function adaptTool(client, tool, { nameOverride = null } = {}) {
 // before every graph query, which is correct and unusable. Naming them in
 // configuration is a deliberate act by the person running the server, which is
 // the right place for that decision.
+//
+// A server's `tools`, when given, is the list of its own tool names to offer;
+// the rest are left out. Every tool's schema is resent on every turn, so a
+// server with seventy tools costs thousands of tokens a turn for the three a
+// task uses. A name in `tools` the server does not offer is reported, not
+// skipped: a typo there would otherwise be a tool that silently never appears.
+export function offeredBy(client, serverConfig) {
+  const wanted = serverConfig?.tools;
+  if (!Array.isArray(wanted)) return { offered: client.tools, unknown: [] };
+  const names = new Set(client.tools.map((t) => t.name));
+  return {
+    offered: client.tools.filter((t) => wanted.includes(t.name)),
+    unknown: wanted.filter((n) => !names.has(n)),
+  };
+}
+
 export function adaptAll(clients, { config = new Map() } = {}) {
   const tools = [];
   const alwaysAllow = [];
+  const unknown = [];
   const taken = new Set();
 
   for (const client of clients) {
     const allowed = new Set(config.get(client.name)?.alwaysAllow ?? []);
+    const offer = offeredBy(client, config.get(client.name));
+    for (const n of offer.unknown) unknown.push({ name: client.name, error: `"tools" names ${n}, which ${client.name} does not offer` });
 
-    for (const tool of client.tools) {
+    for (const tool of offer.offered) {
       let name = sanitise(client.name, tool.name);
       if (taken.has(name)) {
         let n = 2;
@@ -87,5 +106,5 @@ export function adaptAll(clients, { config = new Map() } = {}) {
       if (allowed.has(tool.name) || allowed.has('*')) alwaysAllow.push(name);
     }
   }
-  return { tools, alwaysAllow };
+  return { tools, alwaysAllow, unknown };
 }
