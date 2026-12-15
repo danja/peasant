@@ -24,7 +24,7 @@ async function withProvider(t, fn) {
   const fake = await new FakeProvider().start();
   t.after(() => fake.stop());
   const client = new ProviderClient({
-    profile, name: 'fake', key: 'k', baseUrl: fake.baseUrl, model: 'test-model', extraHeaders: {},
+    profile, name: 'fake', key: 'k', baseUrl: fake.baseUrl, model: 'test-model', extraHeaders: {}, extraBody: {},
   });
   return fn(client, fake);
 }
@@ -131,7 +131,7 @@ test('a 400 is reported as a refusal rather than a crash', async (t) => {
 test('an unreachable provider is a result, not a thrown error', async (t) => {
   const fake = await new FakeProvider().start();
   const client = new ProviderClient({
-    profile, name: 'fake', key: 'k', baseUrl: fake.baseUrl, model: 'm', extraHeaders: {},
+    profile, name: 'fake', key: 'k', baseUrl: fake.baseUrl, model: 'm', extraHeaders: {}, extraBody: {},
   });
   await fake.stop();
   const r = await checkToolCall(client, { timeoutMs });

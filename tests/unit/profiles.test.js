@@ -208,3 +208,14 @@ test('a keyless hosted gateway is usable without a key', () => {
   assert.equal(kilo.usable, true);
   assert.equal(kilo.key, '');
 });
+
+// --- extra request-body fields ----------------------------------------------
+
+test('llama.cpp thinks when asked, per request, and only then', () => {
+  const llama = byName('llamacpp');
+  assert.deepEqual(configure(llama, {}).extraBody, {});
+  assert.deepEqual(configure(llama, { LLAMACPP_THINKING: 'on' }).extraBody, { chat_template_kwargs: { enable_thinking: true } });
+  assert.deepEqual(configure(llama, { LLAMACPP_THINKING: 'Off' }).extraBody, { chat_template_kwargs: { enable_thinking: false } });
+  assert.throws(() => configure(llama, { LLAMACPP_THINKING: 'yes' }), /LLAMACPP_THINKING="yes": expected on or off/);
+  assert.deepEqual(configure(byName('groq'), { GROQ_API_KEY: 'k' }).extraBody, {});
+});

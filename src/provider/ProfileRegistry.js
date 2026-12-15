@@ -82,6 +82,7 @@ export function configure(profile, env, deps = {}) {
     model: env[profile.modelVar] || null,
     contextWindow: contextWindowOf(profile, env),
     extraHeaders,
+    extraBody: profile.body(env),
   };
 }
 

@@ -23,7 +23,7 @@ async function withProvider(t, fn, { profile = testProfile, model = 'test-model'
   t.after(() => fake.stop());
   const client = new ProviderClient({
     profile, name: profile.name, key: 'test-key',
-    baseUrl: fake.baseUrl, model, extraHeaders: {},
+    baseUrl: fake.baseUrl, model, extraHeaders: {}, extraBody: {},
   });
   return fn(client, fake);
 }
@@ -34,7 +34,7 @@ const ask = { messages: [{ role: 'user', content: 'hi' }] };
 
 test('refuses to send a key over plaintext to a remote host', () => {
   assert.throws(
-    () => new ProviderClient({ profile: testProfile, name: 'x', key: 'k', baseUrl: 'http://example.com/v1', extraHeaders: {} }),
+    () => new ProviderClient({ profile: testProfile, name: 'x', key: 'k', baseUrl: 'http://example.com/v1', extraHeaders: {}, extraBody: {} }),
     /refusing to send an API key over http/,
   );
 });
@@ -42,7 +42,7 @@ test('refuses to send a key over plaintext to a remote host', () => {
 test('allows plaintext to loopback, for a local model', () => {
   for (const host of ['127.0.0.1:11434', 'localhost:8080', '[::1]:8080']) {
     assert.doesNotThrow(() => new ProviderClient({
-      profile: testProfile, name: 'x', key: '', baseUrl: `http://${host}/v1`, extraHeaders: {},
+      profile: testProfile, name: 'x', key: '', baseUrl: `http://${host}/v1`, extraHeaders: {}, extraBody: {},
     }));
   }
 });
@@ -65,7 +65,7 @@ test('sends no authorization header at all when there is no key', async (t) => {
   t.after(() => fake.stop());
   const client = new ProviderClient({
     profile: testProfile, name: 'fake', key: '', baseUrl: fake.baseUrl,
-    model: 'm', extraHeaders: {},
+    model: 'm', extraHeaders: {}, extraBody: {},
   });
   fake.respond({ json: defaultCompletion() });
   await client.complete(ask);
@@ -142,7 +142,7 @@ test('lists models', async (t) => {
   const fake = await new FakeProvider({ models: ['a', 'b'] }).start();
   t.after(() => fake.stop());
   const client = new ProviderClient({
-    profile: testProfile, name: 'fake', key: 'k', baseUrl: fake.baseUrl, model: 'a', extraHeaders: {},
+    profile: testProfile, name: 'fake', key: 'k', baseUrl: fake.baseUrl, model: 'a', extraHeaders: {}, extraBody: {},
   });
   assert.deepEqual(await client.listModels(), ['a', 'b']);
 });
@@ -153,7 +153,7 @@ test('replays the captured Groq tool stream end to end', async (t) => {
   const fake = await new FakeProvider().start();
   t.after(() => fake.stop());
   const client = new ProviderClient({
-    profile: groq, name: 'groq', key: 'k', baseUrl: fake.baseUrl, model: 'm', extraHeaders: {},
+    profile: groq, name: 'groq', key: 'k', baseUrl: fake.baseUrl, model: 'm', extraHeaders: {}, extraBody: {},
   });
   fake.respond({ sse: readCapture('groq-tools.sse') });
 
@@ -174,7 +174,7 @@ test('keeps Groq reasoning out of assistant content, but still counts it', async
   const fake = await new FakeProvider().start();
   t.after(() => fake.stop());
   const client = new ProviderClient({
-    profile: groq, name: 'groq', key: 'k', baseUrl: fake.baseUrl, model: 'm', extraHeaders: {},
+    profile: groq, name: 'groq', key: 'k', baseUrl: fake.baseUrl, model: 'm', extraHeaders: {}, extraBody: {},
   });
   fake.respond({ sse: readCapture('groq-tools.sse') });
 
@@ -192,7 +192,7 @@ test('replays the captured Mistral stream', async (t) => {
   const fake = await new FakeProvider().start();
   t.after(() => fake.stop());
   const client = new ProviderClient({
-    profile: testProfile, name: 'fake', key: 'k', baseUrl: fake.baseUrl, model: 'm', extraHeaders: {},
+    profile: testProfile, name: 'fake', key: 'k', baseUrl: fake.baseUrl, model: 'm', extraHeaders: {}, extraBody: {},
   });
   fake.respond({ sse: readCapture('mistral-stream.sse') });
   const events = [];
@@ -344,7 +344,7 @@ test('an abort stops the stream and propagates', async (t) => {
 
 test('a network failure is retryable, not a crash', async (t) => {
   const client = new ProviderClient(
-    { profile: testProfile, name: 'fake', key: 'k', baseUrl: 'https://fake.invalid/v1', model: 'm', extraHeaders: {} },
+    { profile: testProfile, name: 'fake', key: 'k', baseUrl: 'https://fake.invalid/v1', model: 'm', extraHeaders: {}, extraBody: {} },
     { fetch: () => Promise.reject(new TypeError('fetch failed')) },
   );
   const err = await client.complete(ask).catch((e) => e);

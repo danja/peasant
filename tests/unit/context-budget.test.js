@@ -23,7 +23,7 @@ const profile = defineProfile({
 function clientWith({ limitTokens = null, contextWindow = null } = {}) {
   const c = new ProviderClient({
     profile, name: 'fake', key: 'k', baseUrl: 'https://fake.invalid/v1',
-    model: 'm', extraHeaders: {}, contextWindow,
+    model: 'm', extraHeaders: {}, extraBody: {}, contextWindow,
   });
   if (limitTokens !== null) {
     c.limiter.observe({
@@ -146,7 +146,7 @@ async function compactorWith(t, summary) {
   const fake = await new FakeProvider().start();
   t.after(() => fake.stop());
   const client = new ProviderClient({
-    profile, name: 'fake', key: 'k', baseUrl: fake.baseUrl, model: 'm', extraHeaders: {},
+    profile, name: 'fake', key: 'k', baseUrl: fake.baseUrl, model: 'm', extraHeaders: {}, extraBody: {},
   });
   const router = new Router([client], { sleep: async () => {} });
   if (summary !== undefined) {
@@ -255,7 +255,7 @@ test('a failed summary leaves the conversation alone rather than losing it', asy
   const fake = await new FakeProvider().start();
   t.after(() => fake.stop());
   const client = new ProviderClient({
-    profile, name: 'fake', key: 'k', baseUrl: fake.baseUrl, model: 'm', extraHeaders: {},
+    profile, name: 'fake', key: 'k', baseUrl: fake.baseUrl, model: 'm', extraHeaders: {}, extraBody: {},
   });
   const compactor = new Compactor({
     router: new Router([client], { sleep: async () => {} }),

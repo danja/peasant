@@ -73,6 +73,12 @@ export const GENERIC = {
   // Extra headers, as a function of config so a profile can read env values.
   headers: () => ({}),
 
+  // Extra request-body fields, the same way: a server option the OpenAI shape
+  // has no field for, such as llama.cpp's chat_template_kwargs. They go under
+  // the request's own fields, so they can add but never replace the model,
+  // messages or tools.
+  body: () => ({}),
+
   // Patterns that turn a 400 into "this provider will not serve us" rather than
   // "our request is malformed". Only for a refusal that is about the account --
   // billing, suspension, a region block -- and only when it has actually been

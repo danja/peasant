@@ -249,7 +249,7 @@ async function harness(t, { policy = new Policy({ mode: 'allow' }), files = {}, 
   t.after(() => { fake.stop(); fs.rmSync(root, { recursive: true, force: true }); });
 
   const client = new ProviderClient({
-    profile, name: 'fake', key: 'k', baseUrl: fake.baseUrl, model: 'm', extraHeaders: {},
+    profile, name: 'fake', key: 'k', baseUrl: fake.baseUrl, model: 'm', extraHeaders: {}, extraBody: {},
   });
   const prompt = { ask: async () => ({ decision: DECISION.deny, reason: 'no terminal' }) };
   const router = new Router([client], { sleep: async () => {} });

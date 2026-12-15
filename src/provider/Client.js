@@ -131,7 +131,8 @@ export class ProviderClient {
       }
     }
 
-    return this.#dialect.buildBody({ ...request, model, maxTokens }, { profile: this.profile });
+    // The profile's extra fields first, so the request's own always win.
+    return { ...this.#config.extraBody, ...this.#dialect.buildBody({ ...request, model, maxTokens }, { profile: this.profile }) };
   }
 
   async listModels({ signal } = {}) {

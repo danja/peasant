@@ -34,7 +34,7 @@ async function withClient(t, dialect, fn, { profile = profileFor(dialect), ...re
   t.after(() => fake.stop());
   const client = new ProviderClient({
     profile, name: profile.name, key: 'test-key',
-    baseUrl: fake.baseUrl, model: 'test-model', extraHeaders: {},
+    baseUrl: fake.baseUrl, model: 'test-model', extraHeaders: {}, extraBody: {},
     maxOutputTokens: 1024, ...rest,
   });
   return fn(client, fake);
@@ -366,4 +366,14 @@ test('every dialect returns the same result shape', async (t) => {
       assert.equal(out.finishReason, 'stop', `${name} did not normalise the stop reason`);
     });
   }
+});
+
+test('a profile\'s extra body fields are sent, and never replace the request\'s own', async (t) => {
+  await withClient(t, 'chat-completions', async (client, fake) => {
+    await client.complete({ messages: [{ role: 'user', content: 'hi' }] });
+    const body = fake.lastRequest.body;
+    assert.deepEqual(body.chat_template_kwargs, { enable_thinking: true });
+    assert.equal(body.model, 'test-model');
+    assert.deepEqual(body.messages, [{ role: 'user', content: 'hi' }]);
+  }, { extraBody: { chat_template_kwargs: { enable_thinking: true }, model: 'not-this', messages: [] } });
 });

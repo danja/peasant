@@ -24,7 +24,7 @@ async function providerPair(t) {
   const b = await new FakeProvider().start();
   t.after(() => Promise.all([a.stop(), b.stop()]));
   const mk = (name, fake) => new ProviderClient({
-    profile: profileFor(name), name, key: 'k', baseUrl: fake.baseUrl, model: 'm', extraHeaders: {},
+    profile: profileFor(name), name, key: 'k', baseUrl: fake.baseUrl, model: 'm', extraHeaders: {}, extraBody: {},
   });
   return { a, b, clientA: mk('alpha', a), clientB: mk('beta', b) };
 }
