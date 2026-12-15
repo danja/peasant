@@ -56,7 +56,15 @@ export class JsonRpc {
       });
     });
 
-    await this.#transport.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
+    try {
+      await this.#transport.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
+    } catch (err) {
+      // Never sent, so never answered: settle it now. Left pending, its timer
+      // would reject a promise nobody awaits, and that ends the process.
+      promise.catch(() => {});
+      this.#pending.get(id)?.reject(err);
+      throw err;
+    }
     return promise;
   }
 

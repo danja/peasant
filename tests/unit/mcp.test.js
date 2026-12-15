@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { JsonRpc } from '../../src/mcp/JsonRpc.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -313,4 +314,21 @@ test('no configuration at all is not an error', async () => {
   assert.deepEqual(clients, []);
   assert.deepEqual(tools, []);
   assert.deepEqual(failed, []);
+});
+
+test('a request that could not be sent fails at once and leaves no timer behind', async () => {
+  // An HTTP server that is down makes send() throw. The request must fail
+  // then, not 20 s later as an unhandled rejection that ends the process.
+  const transport = { onMessage() {}, onClose() {}, async send() { throw new Error('fetch failed'); } };
+  const rpc = new JsonRpc({ transport, timeoutMs: 50 });
+  const unhandled = [];
+  const onUnhandled = (e) => unhandled.push(e);
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    await assert.rejects(rpc.request('initialize', {}), /fetch failed/);
+    await new Promise((r) => setTimeout(r, 120));
+    assert.deepEqual(unhandled, []);
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
 });
