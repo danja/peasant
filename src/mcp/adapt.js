@@ -36,6 +36,7 @@ export function adaptTool(client, tool, { nameOverride = null } = {}) {
     parameters: tool.inputSchema ?? { type: 'object', properties: {} },
     mutates: mutatesFor(tool),
     external: true,
+    server: client.name,
 
     async run(args, { signal }) {
       let result;

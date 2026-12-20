@@ -4,6 +4,8 @@ import { loadServers, configFiles } from '../mcp/config.js';
 import { connectServers, closeServers } from '../mcp/connect.js';
 import { offeredBy } from '../mcp/adapt.js';
 import { workspaceRoot } from '../tools/paths.js';
+import { Grants } from '../permission/Grants.js';
+import { Policy, DECISION } from '../permission/Policy.js';
 
 export async function mcp(term, env, { signal } = {}) {
   const cwd = workspaceRoot();
@@ -35,6 +37,11 @@ export async function mcp(term, env, { signal } = {}) {
   });
   term.clearStatus();
 
+  // The same policy a session would build, so "asks first" here is what a
+  // session will actually do, recorded answers included.
+  const grants = Grants.open({ root: cwd, env });
+  const policy = new Policy({ mode: 'ask', allow: alwaysAllow, grants });
+
   try {
     for (const client of clients) {
       const info = client.serverInfo;
@@ -49,10 +56,12 @@ export async function mcp(term, env, { signal } = {}) {
       for (const tool of offered) {
         const adapted = tools.find((x) => x.description.includes(`[${client.name}]`)
           && x.name.endsWith(tool.name.toLowerCase().replace(/[^a-z0-9_]+/g, '_')));
-        const permitted = adapted && alwaysAllow.includes(adapted.name);
-        const writes = adapted && adapted.mutates && !permitted
-          ? term.paint(' (asks first)', 'yellow')
-          : (permitted ? term.paint(' (alwaysAllow)', 'cyan') : '');
+        const configured = adapted && alwaysAllow.includes(adapted.name);
+        const asks = adapted && policy.decide(adapted) === DECISION.ask;
+        const writes = !adapted || !adapted.mutates ? ''
+          : configured ? term.paint(' (alwaysAllow)', 'cyan')
+            : asks ? term.paint(' (asks first)', 'yellow')
+              : term.paint(' (allowed, recorded)', 'cyan');
         term.line(term.paint(`  ${tool.name}`, 'cyan') + writes);
         if (tool.description) term.line(term.paint(`    ${firstLine(tool.description)}`, 'grey'));
       }
@@ -62,6 +71,15 @@ export async function mcp(term, env, { signal } = {}) {
     }
   } finally {
     await closeServers(clients);
+  }
+
+  term.line('');
+  term.line(term.paint('recorded answers', 'bold'));
+  term.line(term.paint(`  ${grants.file}`, 'grey'));
+  const said = (v) => (v === null ? 'not asked yet' : (v ? 'yes' : 'no'));
+  term.line(term.paint(`  every MCP tool: ${said(grants.mcp)}`, 'grey'));
+  for (const client of clients) {
+    term.line(term.paint(`  every tool from ${client.name}: ${said(grants.server(client.name))}`, 'grey'));
   }
 
   term.line('');

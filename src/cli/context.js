@@ -6,6 +6,7 @@
 import { connect } from '../provider/connect.js';
 import { Policy } from '../permission/Policy.js';
 import { Prompt } from '../permission/Prompt.js';
+import { Grants } from '../permission/Grants.js';
 import { workspaceRoot } from '../tools/paths.js';
 import { TokenEstimator } from '../agent/TokenEstimator.js';
 import { ContextBudget } from '../agent/ContextBudget.js';
@@ -57,6 +58,9 @@ export async function build(term, env, { allowAll = false, signal, quiet = false
     // Only ever from a server's own configuration: a deliberate act by whoever
     // set the server up, not an inference peasant makes.
     allow: mcpAlwaysAllow,
+    // Answers to the MCP permission questions, from earlier sessions in this
+    // workspace. Only consulted for MCP tools.
+    grants: Grants.open({ root, env }),
   });
 
   // Standing instructions from configuration, folded into the system prompt.

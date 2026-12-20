@@ -211,7 +211,9 @@ policy, same token accounting. Anything a server does not declare read-only is
 treated as mutating and asks before running, because `readOnlyHint` is optional
 in MCP and the cost of guessing wrong that way is one extra prompt. Most servers
 declare it on nothing, so a server's block can list `alwaysAllow` for the tools
-you are happy to run unattended.
+you are happy to run unattended. Otherwise the prompt asks first whether to
+allow every MCP tool, then every tool from that server, then the one call, and
+records the answers per workspace in `~/.peasant/permissions.json`.
 
 `docs/mcp.md` has a worked example translating a real Claude Code configuration,
 including the table for `~/.claude.json` → peasant.

@@ -19,7 +19,10 @@ export class ToolError extends Error {
 // They are passed to the provider as they came, because the server knows what
 // it accepts, and only checked loosely here: strict validation would refuse a
 // perfectly good schema for using a keyword this subset does not implement.
-export function defineTool({ name, description, parameters, mutates, run, external = false }) {
+//
+// `server` names the MCP server a tool came from, and is null for peasant's
+// own. The permission policy reads it to ask about a server as a whole.
+export function defineTool({ name, description, parameters, mutates, run, external = false, server = null }) {
   if (!name || !/^[a-z][a-z0-9_]*$/.test(name)) {
     throw new Error(`tool name ${JSON.stringify(name)} must be lower snake case`);
   }
@@ -42,6 +45,7 @@ export function defineTool({ name, description, parameters, mutates, run, extern
     parameters,
     mutates,
     external,
+    server,
 
     // What goes in the provider request. One place, so every provider gets the
     // same declaration.

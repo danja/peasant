@@ -24,11 +24,15 @@ const VERSION = 1;
 const FILE_MODE = 0o600;
 const DIR_MODE = 0o700;
 
-export function sessionsDir(env = process.env, home = os.homedir()) {
-  const base = env.PEASANT_HOME
+// Everything peasant keeps between runs lives under here.
+export function dataDir(env = process.env, home = os.homedir()) {
+  return env.PEASANT_HOME
     ? (env.PEASANT_HOME.startsWith('~') ? path.join(home, env.PEASANT_HOME.slice(1)) : env.PEASANT_HOME)
     : path.join(home, '.peasant');
-  return path.join(base, 'sessions');
+}
+
+export function sessionsDir(env = process.env, home = os.homedir()) {
+  return path.join(dataDir(env, home), 'sessions');
 }
 
 // Sortable by name, so listing is a directory read rather than opening every

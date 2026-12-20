@@ -157,9 +157,9 @@ export class Loop {
 
     let decision = this.#policy.decide(tool);
     if (decision === DECISION.ask) {
-      const answer = await this.#prompt.ask(tool, call.args);
+      const answer = await this.#prompt.ask(tool, call.args, this.#policy.questions(tool));
       decision = answer.decision;
-      if (answer.remember) this.#policy.rememberAllow(tool.name);
+      this.#policy.record(tool, answer);
       if (decision === DECISION.deny) return fail(answer.reason ?? 'not permitted');
     }
     if (decision === DECISION.deny) return fail(`${tool.name} is not permitted in this session.`);

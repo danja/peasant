@@ -22,15 +22,22 @@ export class Prompt {
 
   get interactive() { return this.#interactive; }
 
-  // Returns 'allow' or 'deny'. `remember` says whether the answer should stick
-  // for the rest of the session.
-  async ask(tool, args) {
+  // Returns { decision, remember, answers }. `remember` says whether "always"
+  // was the answer for this tool. `answers` are the broad questions answered
+  // on the way, each { scope, name, allow }, for the policy to record.
+  //
+  // `questions` are those broad questions, broadest first -- for an MCP tool,
+  // "every MCP tool?" and then "every tool from this server?", less whichever
+  // were answered before. A yes to one allows the call and stops there; a no
+  // moves on to the next, and finally to the call itself.
+  async ask(tool, args, questions = []) {
     const term = this.#terminal;
 
     if (!this.#interactive) {
       return {
         decision: DECISION.deny,
         remember: false,
+        answers: [],
         reason:
           `cannot ask permission to run ${tool.name}: no terminal attached. `
           + 'Re-run with --allow-all, or set PEASANT_PERMISSION_MODE=allow, if that is what you intend.',
@@ -42,23 +49,36 @@ export class Prompt {
     for (const line of preview(term, tool, args)) term.line(`    ${line}`);
     term.line('');
 
-    const choice = await this.#choose(term.paint('  allow? [y]es / [n]o / [a]lways: ', 'yellow'));
+    const answers = [];
+    for (const q of questions) {
+      const choice = await this.#choose(term.paint(`  ${BROAD[q.scope](q.name)} [y]es / [n]o: `, 'yellow'), BROAD_KEYS);
+      // Getting out of the question is refusing the call, not answering it.
+      if (choice === 'cancel') return { decision: DECISION.deny, remember: false, answers, reason: 'the user declined' };
+      const allow = choice === 'allow';
+      answers.push({ ...q, allow });
+      if (allow) return { decision: DECISION.allow, remember: false, answers };
+    }
 
-    if (choice === 'always') return { decision: DECISION.allow, remember: true };
-    if (choice === 'allow') return { decision: DECISION.allow, remember: false };
-    return { decision: DECISION.deny, remember: false, reason: 'the user declined' };
+    const question = tool.server
+      ? `  allow this call? [y]es / [n]o / [a]lways for ${tool.name}: `
+      : '  allow? [y]es / [n]o / [a]lways: ';
+    const choice = await this.#choose(term.paint(question, 'yellow'), KEYS);
+
+    if (choice === 'always') return { decision: DECISION.allow, remember: true, answers };
+    if (choice === 'allow') return { decision: DECISION.allow, remember: false, answers };
+    return { decision: DECISION.deny, remember: false, answers, reason: 'the user declined' };
   }
 
   // Writes the question, waits for a key that means something, and echoes what
   // it understood. A key that means nothing is ignored rather than treated as a
   // refusal: with no Enter to correct a slip, a stray keystroke denying the
   // tool would be a bad trade, and an arrow key is not an answer.
-  async #choose(question) {
+  async #choose(question, keys) {
     const term = this.#terminal;
     term.write(question);
 
     for (;;) {
-      const choice = interpret(await this.#readKey());
+      const choice = interpret(await this.#readKey(), keys);
       if (!choice) continue;
       // Nothing else echoes -- see #readKey -- so the feedback is written here,
       // once. The word rather than the letter, because `y` alone at the end of
@@ -124,16 +144,32 @@ const KEYS = Object.freeze({
   '\u0003': 'deny', '\u0004': 'deny', '\u001b': 'deny',
 });
 
-const ECHO = Object.freeze({ allow: 'yes', deny: 'no', always: 'always' });
+// The broad questions take a deliberate y or n and nothing else. Enter is not
+// yes here: one stray Enter granting every MCP tool from now on is far too
+// much to hang on a key pressed by habit. And Ctrl-C, Ctrl-D and Escape are
+// not "no", which would be recorded and move on to the next question -- they
+// abandon the call.
+const BROAD_KEYS = Object.freeze({
+  y: 'allow', Y: 'allow',
+  n: 'deny', N: 'deny',
+  '\u0003': 'cancel', '\u0004': 'cancel', '\u001b': 'cancel',
+});
+
+const BROAD = Object.freeze({
+  mcp: () => 'allow every MCP tool, from every server, in this workspace from now on?',
+  server: (name) => `allow every tool from ${name} in this workspace from now on?`,
+});
+
+const ECHO = Object.freeze({ allow: 'yes', deny: 'no', always: 'always', cancel: 'cancelled' });
 
 // The first character of a chunk, when it means something. Null for everything
 // else, including an escape *sequence* -- an arrow key arrives as `\u001b[A`,
 // and reading its first character as a lone Escape would turn a cursor key into
 // a refusal.
-export function interpret(chunk) {
+export function interpret(chunk, keys = KEYS) {
   if (typeof chunk !== 'string' || chunk === '') return null;
   if (chunk[0] === '\u001b' && chunk.length > 1) return null;
-  return KEYS[chunk[0]] ?? null;
+  return keys[chunk[0]] ?? null;
 }
 
 // What will happen, shown the way a person can check it. `edit` and `write`

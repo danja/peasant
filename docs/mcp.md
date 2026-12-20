@@ -180,6 +180,25 @@ policy and the token estimator all see a `Tool` and treat it as they treat
   own tool names, or `"*"` for all of them. That is a deliberate decision by
   whoever configured the server, and the tool is still honestly described as
   mutating; it simply does not prompt.
+- **Otherwise the prompt asks from the broad end down**, one key each:
+
+  ```
+  allow every MCP tool, from every server, in this workspace from now on? [y]es / [n]o
+  allow every tool from valis in this workspace from now on? [y]es / [n]o
+  allow this call? [y]es / [n]o / [a]lways for mcp_valis_render_song
+  ```
+
+  A yes to either broad question allows the call and stops there. Both answers
+  are recorded, a no as much as a yes, so neither question is put twice; so is
+  `a` for the one tool. A one-off yes or no to the call is not. Enter does not
+  answer a broad question — one habitual keypress must not grant every server —
+  and Escape or Ctrl-C refuses the call without recording anything.
+
+  The record is `~/.peasant/permissions.json` (or `$PEASANT_HOME/permissions.json`),
+  **per workspace**: a server is known only by the name its configuration gives
+  it, and a repository's `.peasant/mcp.json` can reuse a trusted name with a
+  different command. `peasant mcp` shows what is recorded for the current
+  directory. To be asked again, edit or delete the file.
 - **A tool's own failure is a result, not an error.** MCP reports it in the
   result rather than as a protocol error, which is right — the call succeeded,
   the tool did not — and the model can usually work around one.
