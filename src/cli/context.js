@@ -15,7 +15,7 @@ import { TOOLS } from '../tools/registry.js';
 import { connectServers } from '../mcp/connect.js';
 import { loadContext, renderContext } from '../agent/context-files.js';
 
-export async function build(term, env, { allowAll = false, signal, quiet = false, mcp = true } = {}) {
+export async function build(term, env, { allowAll = false, readOnly = false, signal, quiet = false, mcp = true } = {}) {
   const root = workspaceRoot();
 
   const { router, clients, failed, skipped, prefs } = await connect(env, {
@@ -54,7 +54,7 @@ export async function build(term, env, { allowAll = false, signal, quiet = false
   }
 
   const policy = new Policy({
-    mode: allowAll ? 'allow' : (env.PEASANT_PERMISSION_MODE ?? 'ask'),
+    mode: readOnly ? 'deny' : allowAll ? 'allow' : (env.PEASANT_PERMISSION_MODE ?? 'ask'),
     // Only ever from a server's own configuration: a deliberate act by whoever
     // set the server up, not an inference peasant makes.
     allow: mcpAlwaysAllow,
@@ -73,7 +73,7 @@ export async function build(term, env, { allowAll = false, signal, quiet = false
     root, router, clients, failed, skipped, prefs, policy, prompt,
     estimator, budget, compactor,
     mcpClients, mcpTools, mcpAlwaysAllow,
-    tools: [...TOOLS, ...mcpTools],
+    tools: readOnly ? TOOLS.filter((tool) => !tool.mutates) : [...TOOLS, ...mcpTools],
     contextFiles,
     context: renderContext(contextFiles.found),
   };

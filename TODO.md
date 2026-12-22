@@ -103,19 +103,6 @@ than the item.
       floor on the backoff rather than for a parser. Left open deliberately
       until someone decides which.
 
-- [ ] **A provider request has no timeout, so a silent provider hangs peasant
-      indefinitely.** Measured 2026-09-15 against Google: of three streaming
-      requests to `models/gemini-3.8-flash`, two returned 503 in about a second
-      and the third accepted the connection and sent nothing for 90 seconds,
-      when the client gave up only because the probe imposed its own deadline.
-      `peasant ask` has no deadline, and hung past 120 s. Nothing in
-      `src/provider/`, `src/agent/` or `src/cli/` sets one — the only
-      `setTimeout` on that path is the router's own `#sleep`. Today's
-      `PEASANT_TOOL_CHECK_TIMEOUT_MS` covers `doctor` alone. A request timeout
-      wants to be a preference like the rest, and it interacts with streaming:
-      the deadline should be to *first token*, not to completion, or a long
-      legitimate answer gets killed at the finish line.
-
 - [ ] **A 503 retires the provider when only one of its models is unwell.**
       `selectModel` chooses a model once, at connect time, and nothing revisits
       it. `classify()` maps 503 to `server-error`, which is retryable, so the
@@ -268,24 +255,6 @@ thing to build first is the way to measure.
 
 ## Housekeeping
 
-- [ ] **`tests/compat/` and `tests/live/` are empty directories, and every guard
-      passes anyway.** Found 2026-09-15 while running the suites after the
-      tool-check work; both have been empty since 2026-09-12. CLAUDE.md
-      describes three suites and says what the other two do — the compat suite
-      runs "the runtime probe, runnable against any Node on PATH", the live one
-      "asserts that the dialect still matches the profiles, with the smallest
-      prompts that can prove it". Neither contains a file. `npm run test:compat`
-      reports `tests 0` and exits 0, which reads as success.
-      `suite-coverage.test.js` checks that each directory is named by a script,
-      that each script's directory exists, and that the suites are disjoint — it
-      never asks whether a suite contains a test, so an empty one satisfies it
-      perfectly. This is the documented failure mode of the project's own
-      "prose is a claim" rule, and the fix is two things that should land
-      together: a guard asserting a named suite holds at least one `*.test.js`,
-      and the tests to satisfy it. **Adding the guard first turns `npm test`
-      red**, so it is a decision rather than a tidy-up — hence this entry rather
-      than a commit.
-
 - [ ] **`npm test` takes between 3.5 and 4.1 seconds** — three consecutive runs
       on 2026-09-15 gave 4.13s, 3.52s and 3.71s over 531 tests, against 3.9s for
       490 tests before the dialect work. This entry previously claimed twenty
@@ -371,6 +340,10 @@ by the section each came from.
 
 ### Phase 2 leftovers
 
+- [x] ~~Streaming provider requests can hang indefinitely~~ — the client now
+      bounds silence while waiting for headers or the next body chunk.
+      `peasant run --timeout=SECONDS` also bounds the whole task.
+
 - [x] ~~`session/Store`~~ — done. Append-only JSONL, `--resume`, `sessions`.
 
 - [x] ~~`peasant run` does not persist anything~~ — it does now.
@@ -441,7 +414,7 @@ by the section each came from.
 
 - [x] ~~NVIDIA and Together provider profiles~~ — written, both `autoEnable:
       false` and unverified until a key exists to probe them with. NVIDIA was
-      probed on 2026-09-15 and is now `verified: true`; its `prefer` list had
+      probed on 2026-09-15 and still needs a checked-in SSE capture; its `prefer` list had
       been selecting a content-safety classifier as the chat model, and its
       catalogue needs `unavailableWhen` because most listed models 404 for the
       account. Together remains unverified — no key.

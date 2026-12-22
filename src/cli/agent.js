@@ -6,23 +6,24 @@ import { Loop } from '../agent/Loop.js';
 import { TOOLS } from '../tools/registry.js';
 import { EventPrinter } from './EventPrinter.js';
 
-export function makeLoop({ router, policy, prompt, root, budget, compactor, estimator, tools }) {
+export function makeLoop({ router, policy, prompt, root, budget, compactor, estimator, tools, prefs }) {
   return new Loop({
     router,
     // MCP tools are indistinguishable from built-in ones by the time they get
     // here, which is the point of the adapter.
     tools: tools ?? TOOLS,
-    policy, prompt, root, budget, compactor, estimator,
+    policy, prompt, root, budget, compactor, estimator, maxTurns: prefs?.maxTurns,
   });
 }
 
-export async function runTurn(term, loop, conversation, { signal, router }) {
+export async function runTurn(term, loop, conversation, { signal, router, onEvent }) {
   const printer = new EventPrinter(term);
   let last = null;
 
   try {
     for await (const ev of loop.run(conversation, { signal })) {
       printer.handle(ev);
+      onEvent?.(ev);
       if (ev.type === 'done') last = ev;
     }
   } finally {

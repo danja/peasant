@@ -30,7 +30,7 @@ export class Prompt {
   // "every MCP tool?" and then "every tool from this server?", less whichever
   // were answered before. A yes to one allows the call and stops there; a no
   // moves on to the next, and finally to the call itself.
-  async ask(tool, args, questions = []) {
+  async ask(tool, args, questions = [], { signal } = {}) {
     const term = this.#terminal;
 
     if (!this.#interactive) {
@@ -51,7 +51,7 @@ export class Prompt {
 
     const answers = [];
     for (const q of questions) {
-      const choice = await this.#choose(term.paint(`  ${BROAD[q.scope](q.name)} [y]es / [n]o: `, 'yellow'), BROAD_KEYS);
+      const choice = await this.#choose(term.paint(`  ${BROAD[q.scope](q.name)} [y]es / [n]o: `, 'yellow'), BROAD_KEYS, signal);
       // Getting out of the question is refusing the call, not answering it.
       if (choice === 'cancel') return { decision: DECISION.deny, remember: false, answers, reason: 'the user declined' };
       const allow = choice === 'allow';
@@ -62,7 +62,7 @@ export class Prompt {
     const question = tool.server
       ? `  allow this call? [y]es / [n]o / [a]lways for ${tool.name}: `
       : '  allow? [y]es / [n]o / [a]lways: ';
-    const choice = await this.#choose(term.paint(question, 'yellow'), KEYS);
+    const choice = await this.#choose(term.paint(question, 'yellow'), KEYS, signal);
 
     if (choice === 'always') return { decision: DECISION.allow, remember: true, answers };
     if (choice === 'allow') return { decision: DECISION.allow, remember: false, answers };
@@ -73,12 +73,12 @@ export class Prompt {
   // it understood. A key that means nothing is ignored rather than treated as a
   // refusal: with no Enter to correct a slip, a stray keystroke denying the
   // tool would be a bad trade, and an arrow key is not an answer.
-  async #choose(question, keys) {
+  async #choose(question, keys, signal) {
     const term = this.#terminal;
     term.write(question);
 
     for (;;) {
-      const choice = interpret(await this.#readKey(), keys);
+      const choice = interpret(await this.#readKey(signal), keys);
       if (!choice) continue;
       // Nothing else echoes -- see #readKey -- so the feedback is written here,
       // once. The word rather than the letter, because `y` alone at the end of
@@ -107,27 +107,39 @@ export class Prompt {
   //
   // This assumes whatever else is listening is listening to the *same* stream,
   // which for stdin it is.
-  #readKey() {
+  #readKey(signal) {
     const input = this.#input;
+    signal?.throwIfAborted();
 
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const saved = input.listeners('keypress');
       input.removeAllListeners('keypress');
 
       const wasRaw = Boolean(input.isRaw);
+      const wasFlowing = input.readableFlowing;
       input.setRawMode?.(true);
       input.resume();
 
-      const onData = (chunk) => {
+      const cleanup = () => {
         input.removeListener('data', onData);
+        signal?.removeEventListener('abort', onAbort);
         input.setRawMode?.(wasRaw);
         // Put readline back exactly as it was found. If there was none -- as in
         // `peasant run` -- this restores nothing, which is correct.
         for (const listener of saved) input.on('keypress', listener);
+        if (wasFlowing !== true && saved.length === 0) input.pause?.();
+      };
+      const onData = (chunk) => {
+        cleanup();
         resolve(chunk.toString('utf8'));
+      };
+      const onAbort = () => {
+        cleanup();
+        reject(signal.reason);
       };
 
       input.on('data', onData);
+      signal?.addEventListener('abort', onAbort, { once: true });
     });
   }
 

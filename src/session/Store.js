@@ -112,6 +112,7 @@ export class Store {
     let meta = { id, version: VERSION };
     let messages = [];
     let turns = 0;
+    let checkpoint = null;
 
     for (const line of text.split('\n')) {
       if (line.trim() === '') continue;
@@ -122,11 +123,22 @@ export class Store {
         case 'session': meta = { ...meta, ...record }; break;
         case 'message': messages.push(record.message); break;
         case 'reset': messages = []; break;
-        case 'turn': turns++; break;
+        case 'turn':
+          checkpoint = typeof record.prompt === 'string'
+            ? { prompt: record.prompt, messages: messages.slice(), turns }
+            : null;
+          turns++;
+          break;
+        case 'rewind':
+          if (checkpoint) {
+            ({ messages, turns } = checkpoint);
+            checkpoint = null;
+          }
+          break;
         default: break;
       }
     }
-    return { meta, messages, turns };
+    return { meta, messages, turns, checkpoint };
   }
 
   // Newest first, because that is the order anyone wants them in.
@@ -189,7 +201,9 @@ export class Session {
 
   message(message) { this.#append({ type: 'message', message }); }
 
-  turn(n) { this.#append({ type: 'turn', n, at: new Date().toISOString() }); }
+  turn(n, prompt) { this.#append({ type: 'turn', n, prompt, at: new Date().toISOString() }); }
+
+  rewind() { this.#append({ type: 'rewind', at: new Date().toISOString() }); }
 
   // Compaction replaced the history. Everything before this is superseded.
   reset(messages, { reason = 'compacted' } = {}) {

@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { test } from 'node:test';
+import { FakeProvider, frameChunks, textChunks } from './lib/FakeProvider.js';
+
+const bin = fileURLToPath(new URL('../../bin/peasant.js', import.meta.url));
+
+async function setup(t) {
+  const root = await mkdtemp(path.join(tmpdir(), 'peasant-run-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const provider = await new FakeProvider().start();
+  t.after(() => provider.stop());
+  const home = path.join(root, 'home');
+  const invoke = (args, { input = '', env = {} } = {}) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [bin, ...args], {
+      cwd: root,
+      env: {
+        PATH: process.env.PATH,
+        HOME: root,
+        PEASANT_HOME: home,
+        PEASANT_PROVIDERS: 'ollama',
+        OLLAMA_BASE_URL: provider.baseUrl,
+        ...env,
+      },
+      timeout: 5000,
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8').on('data', (text) => { stdout += text; });
+    child.stderr.setEncoding('utf8').on('data', (text) => { stderr += text; });
+    child.on('error', reject);
+    child.on('close', (code) => resolve({ code, stdout, stderr }));
+    child.stdin.end(input);
+  });
+  return { provider, invoke, home };
+}
+
+test('run reads piped tasks, offers read-only tools, and saves the answer', async (t) => {
+  const { provider, invoke, home } = await setup(t);
+  provider.respond({ chunks: textChunks('**answer**') });
+  const task = 'Review the code.\nFocus on tests.\n';
+  const result = await invoke(['run', '--read-only', '--answer-only', '-'], { input: task });
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.stdout, '**answer**\n');
+  assert.match(result.stderr, /session/);
+  assert.equal(provider.lastRequest.body.messages.at(-1).content, task);
+  assert.deepEqual(provider.lastRequest.body.tools.map((tool) => tool.function.name), ['read', 'ls', 'glob', 'grep']);
+  const dir = path.join(home, 'sessions');
+  const [file] = await readdir(dir);
+  assert.match(await readFile(path.join(dir, file), 'utf8'), /"content":"\*\*answer\*\*"/);
+});
+
+test('run --json reports a completed turn limit with exit 2', async (t) => {
+  const { provider, invoke } = await setup(t);
+  provider.respond({ chunks: [{
+    choices: [{
+      index: 0,
+      delta: { tool_calls: [{ index: 0, id: 'list', function: { name: 'ls', arguments: '{}' } }] },
+      finish_reason: 'tool_calls',
+    }],
+  }] });
+  const result = await invoke(['run', '--read-only', '--json', 'list'], { env: { PEASANT_MAX_TURNS: '1' } });
+  assert.equal(result.code, 2, result.stderr);
+  const events = result.stdout.trim().split('\n').map(JSON.parse);
+  assert.deepEqual(events[0], { type: 'run.started', schema: 1 });
+  assert.ok(events.some((event) => event.type === 'tool.completed' && event.name === 'ls'));
+  assert.deepEqual(events.at(-1), { type: 'run.completed', status: 'turn_limit', exit_code: 2 });
+});
+
+test('run returns exit 1 after two empty replies', async (t) => {
+  const { provider, invoke } = await setup(t);
+  provider.respond({ chunks: textChunks('') }).respond({ chunks: textChunks('') });
+  const result = await invoke(['run', '--read-only', '--answer-only', 'review']);
+  assert.equal(result.code, 1, result.stderr);
+  assert.equal(result.stdout, '');
+});
+
+test('run deadline ends a silent request and reports timeout separately', async (t) => {
+  const { provider, invoke } = await setup(t);
+  provider.respond({ hang: true });
+  const result = await invoke(['run', '--read-only', '--json', '--timeout=1', 'review']);
+  assert.equal(result.code, 2, result.stderr);
+  assert.match(result.stderr, /deadline exceeded/);
+  assert.deepEqual(JSON.parse(result.stdout.trim().split('\n').at(-1)),
+    { type: 'run.completed', status: 'timeout', exit_code: 2 });
+});
+
+test('provider idle limit covers silence before and after the first token', async (t) => {
+  const { provider, invoke } = await setup(t);
+  provider.respond({ hang: true }).respond({ hang: true, partial: frameChunks(textChunks('partial')) });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await invoke(['run', '--read-only', '--answer-only', 'review'],
+      { env: { PEASANT_STREAM_IDLE_MS: '100' } });
+    assert.equal(result.code, 70, result.stderr);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /stream idle for 100 ms/);
+  }
+});
+
+test('a resumed interactive session can rewind before sending the next task', async (t) => {
+  const { provider, invoke } = await setup(t);
+  provider.respond({ chunks: textChunks('first answer') }).respond({ chunks: textChunks('second answer') });
+  const first = await invoke(['--allow-all'], { input: 'first task\n/exit\n' });
+  assert.equal(first.code, 0, first.stderr);
+  const second = await invoke(['--allow-all', '--resume'], { input: '/rewind\nsecond task\n/exit\n' });
+  assert.equal(second.code, 0, second.stderr);
+  assert.match(second.stdout, /Conversation rewound/);
+  const messages = provider.lastRequest.body.messages;
+  assert.deepEqual(messages.filter((message) => message.role !== 'system'),
+    [{ role: 'user', content: 'second task' }]);
+});

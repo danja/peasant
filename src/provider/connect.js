@@ -58,6 +58,7 @@ export async function connect(env, { signal, onProgress = () => {} } = {}) {
     // rather than written into the dialect, so it is one documented setting
     // instead of a number buried in a translation function.
     config.maxOutputTokens = prefs.maxOutputTokens;
+    config.streamIdleMs = prefs.streamIdleMs;
     const client = new ProviderClient(config);
     try {
       if (!config.model) {
@@ -80,6 +81,7 @@ export async function connect(env, { signal, onProgress = () => {} } = {}) {
       // already visible to it.
       clients.push(client);
     } catch (e) {
+      signal?.throwIfAborted();
       // One provider being unreachable or misconfigured must not stop the
       // others: that is the whole point of having several.
       failed.push({ name: config.name, error: e.message });

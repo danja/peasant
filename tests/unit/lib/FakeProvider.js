@@ -87,6 +87,10 @@ export class FakeProvider {
     // stop() can close it; leaving it dangling would hang the test runner
     // instead of the test, which is a worse version of the same bug.
     if (spec.hang) {
+      if (spec.partial !== undefined) {
+        res.writeHead(status, { 'content-type': 'text/event-stream', ...headers });
+        res.write(spec.partial);
+      }
       this.#hung.push(res);
       return;
     }

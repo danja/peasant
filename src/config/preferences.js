@@ -93,6 +93,9 @@ export const DEFAULTS = Object.freeze({
   // 3.3 s -- and short enough that seven providers cannot cost a coffee break.
   // Never reached on a healthy provider, so it does not need to be generous.
   toolCheckTimeoutMs: 30_000,
+
+  // Give local models time to load while bounding silence on hosted providers.
+  streamIdleMs: 60_000,
 });
 
 // Environment variable for each, so everything tunable is tunable from .env.
@@ -107,6 +110,7 @@ const ENV_KEYS = Object.freeze({
   maxOutputTokens: 'PEASANT_MAX_OUTPUT_TOKENS',
   keepSessions: 'PEASANT_KEEP_SESSIONS',
   toolCheckTimeoutMs: 'PEASANT_TOOL_CHECK_TIMEOUT_MS',
+  streamIdleMs: 'PEASANT_STREAM_IDLE_MS',
 });
 
 export const TUNABLE_ENV_VARS = Object.freeze(Object.values(ENV_KEYS));
@@ -151,6 +155,7 @@ export function preferences(env = {}) {
   set('maxOutputTokens', (r, n) => readNumber(r, n, { min: 256, max: 200_000, integer: true }));
   set('keepSessions', (r, n) => readNumber(r, n, { min: 1, max: 100_000, integer: true }));
   set('toolCheckTimeoutMs', (r, n) => readNumber(r, n, { min: 1_000, max: 600_000, integer: true }));
+  set('streamIdleMs', (r, n) => readNumber(r, n, { min: 100, max: 600_000, integer: true }));
 
   return Object.freeze(out);
 }

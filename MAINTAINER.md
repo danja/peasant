@@ -144,14 +144,15 @@ your subscription. So every item is something only you can do.
       been tested. Both profiles are unverified against local servers on that
       hardware.
 - [ ] **A key for Together** would let its profile be probed and move off
-      `verified: false`. NVIDIA's is done — see below.
+      `verified: false`.
+- [ ] **Capture an NVIDIA streaming response** under `docs/raw/*_providers/`.
+      The September 2026 measurements are in [the provider notes](docs/providers.md#nvidia-with-an-api-key).
+      Set `verified: true` once an NVIDIA SSE capture is checked in.
 
 ## Confirmed done
 
-- [x] ~~**Keys for NVIDIA and Together**~~ — NVIDIA done 2026-09-15: you added
-      `NVIDIA_API_KEY` to `.env`, the profile was probed, corrected and is now
-      `verified: true` with captures in `docs/raw/2026-09-15_providers/`.
-      Together is still outstanding and stays on the open list above.
+- [x] **NVIDIA key and initial probe** — the key was configured on 2026-09-15
+      and the probe informed model selection and error handling.
 
       **Two things about NVIDIA that are yours to decide, not the code's:**
 

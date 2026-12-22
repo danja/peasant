@@ -6,6 +6,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { addAbortSignal } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { assertRunnable } from '../src/compat/Preflight.js';
 import { load, problemsOf } from '../src/config/Env.js';
@@ -28,12 +29,16 @@ const USAGE = `peasant ${PKG.version} -- ${PKG.description}
   peasant sessions         list kept sessions
   peasant mcp              list configured MCP servers and the tools they offer
   peasant ask <prompt>     ask a question, streamed -- no tools, no file access
-  peasant run <task>       work on a task, using the tools
+  peasant run <task|->     work on a task, or read it from piped stdin with -
   peasant providers        show which providers are configured and what they report
   peasant models           list the chat models each provider offers
   peasant doctor           check the runtime, the search engine and the configuration
 
   --allow-all              run tools without asking
+  --answer-only            for run, print only the final answer to stdout
+  --json                   for run, print versioned JSONL events to stdout
+  --read-only              for run, offer only workspace file reading and search
+  --timeout=SECONDS        for run, set a wall-clock deadline
   --no-tool-check          skip doctor's tool-call check, which spends a few tokens
   --version                print the version
   --help                   this
@@ -77,10 +82,31 @@ async function main(argv) {
       : true);
   const rest = argv.filter((a) => !a.startsWith('--') && a !== resume);
   const [command, ...words] = rest;
+  const answerOnly = argv.includes('--answer-only');
+  const json = argv.includes('--json');
+  const readOnly = argv.includes('--read-only');
+  const timeoutArg = argv.find((arg) => arg === '--timeout' || arg.startsWith('--timeout='));
+  const timeout = timeoutArg ? Number(timeoutArg.split('=')[1]) : null;
+  if ((answerOnly || json || readOnly || timeoutArg) && command !== 'run') {
+    term.error('--answer-only, --json, --read-only and --timeout are only supported by run');
+    return 64;
+  }
+  if (answerOnly && json) {
+    term.error('--answer-only and --json are mutually exclusive');
+    return 64;
+  }
+  if (timeoutArg && (!Number.isInteger(timeout) || timeout < 1 || timeout > 86_400)) {
+    term.error('--timeout requires --timeout=SECONDS, from 1 to 86400');
+    return 64;
+  }
 
   const controller = new AbortController();
+  const deadline = new DOMException('run deadline exceeded', 'AbortError');
+  const timer = timeout === null ? null : setTimeout(() => controller.abort(deadline), timeout * 1000);
+  timer?.unref();
   const onSigint = () => controller.abort();
   const signal = controller.signal;
+  const event = json ? (type, fields) => term.line(JSON.stringify({ type, ...fields })) : null;
 
   // The interactive session handles Ctrl-C itself, per prompt: there, an
   // interrupt cancels the request and keeps the conversation.
@@ -91,7 +117,25 @@ async function main(argv) {
     switch (command) {
       case undefined: return await session(term, env, { allowAll, resume });
       case 'ask': return await ask(term, env, words.join(' '), { signal });
-      case 'run': return await run(term, env, words.join(' '), { allowAll, signal });
+      case 'run': {
+        event?.('run.started', { schema: 1 });
+        let task = words.join(' ');
+        if (words.length === 1 && task === '-') {
+          if (process.stdin.isTTY) {
+            term.error('run - requires piped stdin');
+            event?.('run.completed', { status: 'usage', exit_code: 64 });
+            return 64;
+          }
+          process.stdin.setEncoding('utf8');
+          task = '';
+          for await (const chunk of addAbortSignal(signal, process.stdin)) task += chunk;
+        }
+        const trace = answerOnly || json ? new Terminal({ out: process.stderr }) : term;
+        const outcome = await run(trace, env, task, { allowAll, readOnly, signal, event });
+        if (answerOnly && outcome.exit_code === 0) term.line(outcome.answer);
+        event?.('run.completed', outcome);
+        return outcome.exit_code;
+      }
       case 'providers': return await providers(term, env, { signal });
       case 'models': return await models(term, env, { signal });
       case 'sessions': return await sessions(term, env);
@@ -102,15 +146,23 @@ async function main(argv) {
         return 64;
     }
   } catch (e) {
+    if (signal.reason === deadline) {
+      term.error(deadline.message);
+      event?.('run.completed', { status: 'timeout', exit_code: 2 });
+      return 2;
+    }
     if (e?.name === 'AbortError') {
       term.endLine();
       term.error(term.paint('interrupted', 'grey'));
+      event?.('run.completed', { status: 'interrupted', exit_code: 130 });
       return 130;
     }
     term.endLine();
     term.error(term.paint(e.message, 'red'));
+    event?.('run.completed', { status: 'error', exit_code: 70 });
     return 70;
   } finally {
+    clearTimeout(timer);
     if (!interactive) process.off('SIGINT', onSigint);
   }
 }

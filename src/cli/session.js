@@ -29,6 +29,7 @@ const COMMANDS = {
   '/tools': 'list the tools available, including any from MCP servers',
   '/tokens': 'show what this conversation costs per request',
   '/compact': 'summarise the older half of the conversation now',
+  '/rewind': 'restore the conversation before the last task and bring its prompt back',
   '/allow': 'stop asking before running tools, for this session',
   '/exit': 'leave',
 };
@@ -45,6 +46,7 @@ export async function session(term, env, { allowAll, resume = null }) {
   let turns = 0;
   let record = null;
   let known = 0;
+  let checkpoint = null;
 
   if (resume !== null) {
     const found = resume === true ? store.latestFor(ctx.root) : { id: resume };
@@ -53,7 +55,7 @@ export async function session(term, env, { allowAll, resume = null }) {
         `no session to resume in ${ctx.root}. "peasant sessions" lists what there is.`, 'yellow'));
     } else {
       try {
-        const { messages, turns: past } = store.read(found.id);
+        const { messages, turns: past, checkpoint: saved } = store.read(found.id);
         // A session recorded before the system message was persisted, or one
         // saved by an older version, gets a fresh one rather than continuing
         // with no instructions at all.
@@ -64,10 +66,13 @@ export async function session(term, env, { allowAll, resume = null }) {
         // An interrupted session can have been saved mid-turn, with tool calls
         // that were never answered. Resuming into that state would refuse every
         // message, so the orphans are closed off first.
-        conversation.abandonPending('the session was interrupted and resumed');
         record = store.open(found.id);
+        const recorded = conversation.length;
+        conversation.abandonPending('the session was interrupted and resumed');
+        record.sync(conversation.messages, recorded);
         known = conversation.length;
         turns = past;
+        checkpoint = saved;
         term.line(term.paint(
           `resumed ${found.id} — ${messages.length} messages, ${past} turns`, 'grey'));
       } catch (e) {
@@ -102,6 +107,7 @@ export async function session(term, env, { allowAll, resume = null }) {
   const repl = new Repl({ terminal: term, historyFile });
 
   await repl.start(async (line, { signal }) => {
+    const input = line;
     if (line.startsWith('/')) {
       const [command, ...words] = line.split(/\s+/);
 
@@ -138,12 +144,27 @@ export async function session(term, env, { allowAll, resume = null }) {
 
           conversation = fresh(ctx.root, ctx.context);
           turns = 0;
+          checkpoint = null;
           record = store.create({ root: ctx.root });
           known = conversation.length;
           record.sync(conversation.messages, 0);
           term.line(term.paint(
             `  new conversation (${record.id})`
             + `${reloaded.found.length > 0 ? `, ${reloaded.chars} chars of context re-read` : ''}`, 'grey'));
+          return true;
+        }
+        case '/rewind': {
+          if (!checkpoint) {
+            term.line('  No task checkpoint to rewind to.');
+            return true;
+          }
+          conversation = Conversation.fromJSON(checkpoint.messages);
+          turns = checkpoint.turns;
+          known = conversation.length;
+          record.rewind();
+          repl.prefill(checkpoint.prompt);
+          checkpoint = null;
+          term.line('  Conversation rewound. File changes are still on disk.');
           return true;
         }
         case '/tools': {
@@ -223,20 +244,22 @@ export async function session(term, env, { allowAll, resume = null }) {
       }
     }
 
+    checkpoint = { prompt: input, messages: conversation.messages, turns };
     conversation.user(line);
     turns++;
-    record.turn(turns);
+    record.turn(turns, input);
 
     const before = conversation;
-    const outcome = await runTurn(term, loop, conversation, { signal, router: ctx.router });
-    conversation = outcome.conversation;
-
-    if (conversation !== before) {
-      // Compaction replaced the history rather than adding to it.
-      record.reset(conversation.messages);
-      known = conversation.length;
-    } else {
-      known = record.sync(conversation.messages, known);
+    try {
+      const outcome = await runTurn(term, loop, conversation, { signal, router: ctx.router });
+      conversation = outcome.conversation;
+    } finally {
+      if (conversation !== before) {
+        record.reset(conversation.messages);
+        known = conversation.length;
+      } else {
+        known = record.sync(conversation.messages, known);
+      }
     }
     return true;
   });

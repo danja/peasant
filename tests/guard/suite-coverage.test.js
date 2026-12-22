@@ -55,6 +55,16 @@ test('the suites are disjoint -- no directory is run by two scripts', () => {
   assert.deepEqual(clashes, [], clashes.join('; '));
 });
 
+test('every test directory named by a script has a test file', () => {
+  const dirs = new Set(scripts.flatMap(([, cmd]) => dirsNamedBy(cmd)));
+  const empty = [...dirs].filter((dir) => {
+    const fullPath = path.join(TESTS, dir);
+    return fs.existsSync(fullPath) && !fs.readdirSync(fullPath, { recursive: true, withFileTypes: true })
+      .some((entry) => entry.isFile() && entry.name.endsWith('.test.js'));
+  });
+  assert.deepEqual(empty, [], `test directories without test files: ${empty.join(', ')}`);
+});
+
 test('the live suite is not part of the default sweep', () => {
   // tests/live spends a metered free-tier quota. `npm test` must never touch it.
   assert.ok(!dirsNamedBy(pkg.scripts.test).includes('live'),

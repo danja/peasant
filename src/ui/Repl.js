@@ -46,6 +46,7 @@ export class Repl {
   #exiting = false;
   #recent = [];
   #pending = [];
+  #draft = '';
 
   constructor({ terminal, input = process.stdin, output = process.stdout, historyFile = null }) {
     this.#terminal = terminal;
@@ -56,6 +57,7 @@ export class Repl {
 
   get busy() { return this.#busy; }
 
+  prefill(text) { this.#draft = text; }
 
   // `handle(line, { signal })` does the work. It is given an AbortSignal that
   // fires when the user interrupts, so a long stream stops where it is.
@@ -154,7 +156,20 @@ export class Repl {
 
       if (this.#exiting) break;
       this.#terminal.endLine();
-      if (!this.#closing) this.#rl.prompt();
+      if (!this.#closing) {
+        let lastLine = '';
+        if (isTty && this.#draft !== '') {
+          const lines = this.#draft.split(/\r?\n/);
+          lastLine = lines.pop();
+          // readline submits embedded newlines passed to write(). Restore
+          // preceding lines in the same buffer used during multiline input.
+          this.#pending = lines;
+          for (const line of lines) this.#terminal.line(line);
+        }
+        this.#rl.prompt();
+        if (lastLine !== '') this.#rl.write(lastLine);
+      }
+      this.#draft = '';
     }
 
     this.#saveHistory();

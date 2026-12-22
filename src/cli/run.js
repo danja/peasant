@@ -7,18 +7,27 @@ import { makeLoop, runTurn } from './agent.js';
 import { Store } from '../session/Store.js';
 import { closeServers } from '../mcp/connect.js';
 
-export async function run(term, env, task, { allowAll, signal }) {
+export async function run(term, env, task, { allowAll, readOnly, signal, event }) {
   if (task.trim() === '') {
     term.error('nothing to do. Try: peasant run "add a --version flag"');
-    return 64;
+    return { status: 'usage', exit_code: 64 };
   }
 
-  const ctx = await build(term, env, { allowAll, signal });
-  if (!assertCanAsk(term, ctx.policy, ctx.prompt)) return 64;
+  const ctx = await build(term, env, { allowAll, readOnly, signal, mcp: !readOnly });
+  try {
+    return await runTask(term, ctx, env, task, { readOnly, signal, event });
+  } finally {
+    await closeServers(ctx.mcpClients);
+  }
+}
+
+async function runTask(term, ctx, env, task, { readOnly, signal, event }) {
+  signal?.throwIfAborted();
+  if (!assertCanAsk(term, ctx.policy, ctx.prompt)) return { status: 'usage', exit_code: 64 };
 
   const loop = makeLoop(ctx);
   const conversation = new Conversation({
-    system: systemPrompt({ root: ctx.root, context: ctx.context }),
+    system: systemPrompt({ root: ctx.root, context: ctx.context, readOnly }),
   }).user(task);
 
   // Recorded like an interactive session. A long task that fails halfway is
@@ -28,15 +37,29 @@ export async function run(term, env, task, { allowAll, signal }) {
   record.sync(conversation.messages, 0);
   record.turn(1);
   term.line(term.paint(`  session ${record.id}`, 'grey'));
+  event?.('run.session', { session: record.id });
 
   let outcome;
   try {
-    outcome = await runTurn(term, loop, conversation, { signal, router: ctx.router });
+    outcome = await runTurn(term, loop, conversation, {
+      signal, router: ctx.router,
+      onEvent: event && ((ev) => {
+        if (ev.type === 'turn') event('turn', { number: ev.n });
+        if (ev.type === 'provider') event('provider', { name: ev.name });
+        if (ev.type === 'tool-start') event('tool.started', { name: ev.name });
+        if (ev.type === 'tool-result') event('tool.completed', { name: ev.name, ok: ev.ok });
+      }),
+    });
   } finally {
     // Whatever happened, including an interrupt, what was reached is kept.
     const final = outcome?.conversation ?? conversation;
     record.reset(final.messages, { reason: 'final' });
-    await closeServers(ctx.mcpClients);
   }
-  return 0;
+  signal?.throwIfAborted();
+  if (outcome.done?.reason === 'finished') {
+    return { status: 'done', exit_code: 0, answer: outcome.done.result.content };
+  }
+  return outcome.done?.reason === 'turn limit'
+    ? { status: 'turn_limit', exit_code: 2 }
+    : { status: 'empty_reply', exit_code: 1 };
 }

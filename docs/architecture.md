@@ -102,11 +102,16 @@ catchable are caught before a prompt has been typed and quota spent.
 
 ## Testing
 
-Three disjoint suites, kept disjoint by `tests/guard/suite-coverage.test.js`.
-`npm test` runs `tests/guard/` and `tests/unit/` with no network, exercising the
-agent loop end to end against a local fake OpenAI-compatible server built on
-`node:http`. `npm run test:compat` runs the runtime probe. `npm run test:live`
-talks to real providers, deliberately, never in a sweep.
+The suite coverage guard checks that each suite has a test file and belongs
+to one script. `npm test` runs `tests/guard/` and `tests/unit/`. The agent loop
+and executable tests use a local fake OpenAI-compatible server built on
+`node:http`. The executable tests check stdin, stdout, exit codes, and session
+replay through the normal CLI entry point.
+
+`npm run test:compat` runs the runtime probe with the Node binary on PATH.
+`PEASANT_LIVE_PROVIDER=<name> npm run test:live` uses one configured provider's
+quota to check that its selected model makes a valid tool call. Without an
+explicit provider, that check is skipped.
 
 Mocking the provider is the one deliberate exception to testing against live
 services, and it follows from the specification: an 8,000 TPM ceiling is a budget

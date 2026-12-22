@@ -12,6 +12,7 @@ import { SseParser, parseData, DONE } from './SseParser.js';
 import { byName as dialectByName } from './dialects/index.js';
 import { ToolCallAssembler } from './ToolCallAssembler.js';
 import { RateLimiter } from './RateLimiter.js';
+import { DEFAULTS } from '../config/preferences.js';
 
 export class ProviderError extends Error {
   constructor(message, { status = null, provider = null, headers = null, body = null, kind = 'unknown' } = {}) {
@@ -263,8 +264,29 @@ export class ProviderClient {
   //   { type: 'usage',     usage }
   //   { type: 'done',      result }  -- always last, same shape as complete()
   async *stream(request) {
-    const res = await this.#post(this.#body({ ...request, stream: true }), request.signal);
-    if (!res.ok) throw this.#error('stream failed', res, await res.text());
+    const idle = new AbortController();
+    const signal = request.signal ? AbortSignal.any([request.signal, idle.signal]) : idle.signal;
+    const idleMs = this.#config.streamIdleMs ?? DEFAULTS.streamIdleMs;
+    const wait = async (operation) => {
+      const timer = setTimeout(() => idle.abort(), idleMs);
+      timer.unref();
+      try {
+        const result = await operation();
+        signal.throwIfAborted();
+        return result;
+      } catch (error) {
+        request.signal?.throwIfAborted();
+        if (!idle.signal.aborted) throw error;
+        throw new ProviderError(`${this.name}: stream idle for ${idleMs} ms`, {
+          provider: this.name, kind: 'network',
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    const res = await wait(() => this.#post(this.#body({ ...request, stream: true }), signal));
+    if (!res.ok) throw this.#error('stream failed', res, await wait(() => res.text()));
     if (!res.body) throw new ProviderError(`${this.name}: streaming response had no body`, {
       status: res.status, provider: this.name, kind: 'server-error',
     });
@@ -288,12 +310,13 @@ export class ProviderClient {
 
     try {
       for (;;) {
-        const { done, value } = await reader.read();
+        const { done, value } = await wait(() => reader.read());
         if (done) break;
         for (const ev of parser.push(value)) yield* consume(ev);
       }
       for (const ev of parser.end()) yield* consume(ev);
     } finally {
+      if (!signal.aborted) idle.abort();
       reader.releaseLock?.();
     }
 

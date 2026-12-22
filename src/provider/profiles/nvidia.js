@@ -1,9 +1,8 @@
 import { defineProfile, NON_CHAT } from './generic.js';
 
-// Measured 2026-09-15 against a live key; see docs/providers.md and
-// docs/raw/2026-09-15_providers/. Before that date this profile was a guess
-// from the OpenAI convention, and two of the guesses were wrong -- see the
-// `prefer` and `unavailableWhen` notes below.
+// UNVERIFIED until an SSE capture is checked in. The live measurements from
+// 2026-09-15 are recorded in docs/providers.md and inform the preferences and
+// error classification below.
 //
 // NVIDIA gives free *credits* rather than a free tier, so it runs out. Worth
 // having configured as a last resort rather than early in PEASANT_PROVIDERS.
@@ -13,7 +12,7 @@ export default defineProfile({
   keyVar: 'NVIDIA_API_KEY',
   baseUrlVar: 'NVIDIA_BASE_URL',
   modelVar: 'NVIDIA_MODEL',
-  verified: true,
+  verified: false,
 
   // autoEnable stays false. Credits run out, and a provider that works until it
   // abruptly does not belongs where someone chose to put it, not in everyone's

@@ -95,7 +95,7 @@ PEASANT_PROVIDERS=mistral,groq peasant        # 625,000 tokens/minute, measured
 peasant                  an interactive session
 peasant --resume [id]    continue the last session here, or one by id
 peasant ask <prompt>     one question, streamed — no tools, no file access
-peasant run <task>       one task, with tools, non-interactively
+peasant run <task|->     one task, with tools, or read the task from piped stdin
 peasant sessions         list kept sessions
 peasant mcp              configured MCP servers and the tools they offer
 peasant providers        which providers are configured, and their budgets
@@ -103,9 +103,53 @@ peasant models           the chat models each provider offers
 peasant doctor           runtime, search engine, configuration, cost per turn
 ```
 
-In a session: `/help`, `/clear`, `/compact`, `/providers`, `/tools`, `/tokens`,
+In a session: `/help`, `/clear`, `/compact`, `/rewind`, `/providers`, `/tools`, `/tokens`,
 `/allow`, `/exit`. A trailing `\` or an unclosed ``` fence continues a line, so pasting a
 function is one turn rather than eight.
+
+`/rewind` restores the conversation to before its most recent interactive task
+and puts the original input back in the terminal prompt. The checkpoint
+survives compaction and resume. File changes stay on disk.
+
+### Running from scripts
+
+```sh
+printf '%s\n' 'Review the error handling in src/' | peasant run --read-only --answer-only --timeout=120 -
+peasant run --read-only --json "Summarize the tests in this repository"
+```
+
+`--read-only` offers `read`, `ls`, `glob`, and `grep` and skips MCP startup.
+`--answer-only` prints the final answer on success. `--json` writes one JSON
+event per line to stdout. Both modes send the human-readable trace to stderr.
+Choose one output mode per run.
+
+| JSONL event | Fields besides `type` |
+|---|---|
+| `run.started` | `schema` (currently `1`) |
+| `run.session` | `session`, the ID of the saved transcript |
+| `turn` | `number`, starting at 1 |
+| `provider` | `name` |
+| `tool.started` | `name` |
+| `tool.completed` | `name`, `ok` |
+| `run.completed` | `status`, `exit_code`, and `answer` on success |
+
+| Exit code | Completion status | Meaning |
+|---|---|---|
+| 0 | `done` | The model gave a final answer |
+| 1 | `empty_reply` | The model returned repeated empty replies |
+| 2 | `turn_limit` or `timeout` | The run reached its turn limit or deadline |
+| 64 | `usage` | The task or invocation needs correction |
+| 70 | `error` | A runtime error stopped the run |
+| 130 | `interrupted` | The run was interrupted |
+
+Errors caught before `run.started`, such as conflicting output flags, exit
+with a diagnostic on stderr. Once a run starts, use `run.completed` for its
+final outcome.
+
+`--timeout=SECONDS` sets a wall-clock deadline from 1 to 86,400 seconds.
+Streaming provider requests have a separate idle limit of 60 seconds while
+waiting for headers or the next body chunk. Set `PEASANT_STREAM_IDLE_MS` to
+change that interval.
 
 ## Providers
 
@@ -240,11 +284,15 @@ project exists to avoid. `tests/unit/search-parity.test.js` runs both engines
 over the same tree and asserts identical output, because otherwise the same
 question would give two people different answers.
 
-## The rules, and what enforces each
+## Testing
 
-Nothing here is enforced by good intentions. Every rule below has a test that
-fails when it is broken, and `npm test` runs them with no network and no
-services.
+- `npm test` runs the guard and unit suites, using local fake servers for
+  provider and MCP tests.
+- `npm run test:compat` runs the CPU and runtime probe using the Node binary
+  on your PATH.
+- `PEASANT_LIVE_PROVIDER=<name> npm run test:live` checks that the selected
+  provider's configured model makes a valid tool call. It uses that account's
+  quota and skips when the provider is unset.
 
 | Rule | Enforced by |
 |---|---|
@@ -255,7 +303,7 @@ services.
 | A tool's advertised schema is the one that validates | `tests/guard/tool-schema.test.js` |
 | All terminal output through `src/ui/Terminal.js` | `tests/guard/no-raw-stdout.test.js` |
 | Every tunable documented in `example.env`, both directions | `tests/guard/example-env.test.js` |
-| Every `tests/` directory run by a script, suites disjoint | `tests/guard/suite-coverage.test.js` |
+| Every test suite has a test file and belongs to one script | `tests/guard/suite-coverage.test.js` |
 | `.gitignore` cannot swallow a fixture | `tests/guard/gitignore.test.js` |
 | Every standing document listed in `docs/index.md` | `tests/guard/docs-index.test.js` |
 

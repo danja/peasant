@@ -14,7 +14,7 @@ Keyed as of 2026-09-15: **Groq**, **Mistral**, **Cerebras**, **OpenRouter**,
 | openrouter | 200 | yes | **none** | incremental | verified |
 | google | 200 | yes | **none** | whole in one delta | verified |
 | huggingface | 200 | yes | **none** | incremental | verified |
-| nvidia | 200 | yes | **none** | incremental | verified |
+| nvidia | 200 | yes | **none** | incremental | measured, SSE capture pending |
 | cerebras | **402** | never seen | **none** | unknown | unverified |
 
 **Five of the seven publish no rate-limit headers at all.** Only Groq says
@@ -550,6 +550,7 @@ and a harness makes hundreds of small tool-calling turns.
 Added 2026-09-15, measured. The profile had existed since 2026-09-12 as a set of
 assumptions from the OpenAI convention, marked `UNVERIFIED` because there was no
 key to test it with. A key arrived; two of the assumptions were wrong.
+The profile remains marked unverified pending a checked-in SSE capture.
 
 ### What answered
 

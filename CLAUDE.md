@@ -239,9 +239,9 @@ Three disjoint suites, kept disjoint by `suite-coverage.test.js`:
   exercised end to end against a **local fake OpenAI-compatible server** built on
   `node:http`, replaying recorded fixtures.
 - **`npm run test:compat`** — the runtime probe, runnable against any Node on PATH.
-- **`npm run test:live`** — real providers. Run deliberately, **never** as part of a
-  sweep. It asserts that the dialect still matches the profiles, with the smallest prompts
-  that can prove it.
+- **`PEASANT_LIVE_PROVIDER=<name> npm run test:live`** — checks that one real
+  provider's selected model makes a valid tool call. The test skips when the
+  provider is unset. An opted-in run uses the configured account's quota.
 
 **Mocking the provider is the one deliberate exception** to testing against live services,
 and it is a consequence of the specification: the tightest live tier we hold is

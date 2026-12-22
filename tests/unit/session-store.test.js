@@ -55,6 +55,22 @@ test('a reset replaces history, which is what compaction does', (t) => {
     'everything before the reset is superseded');
 });
 
+test('rewind restores the checkpoint across a compaction and journal replay', (t) => {
+  const { store: s } = store(t);
+  const session = s.create({ root: '/work' });
+  const previous = { role: 'system', content: 'instructions' };
+  session.message(previous);
+  session.turn(1, 'try this');
+  session.reset([{ role: 'user', content: 'compacted' }]);
+
+  assert.deepEqual(s.read(session.id).checkpoint, { messages: [previous], prompt: 'try this', turns: 0 });
+  s.open(session.id).rewind();
+  const { checkpoint, messages, turns } = s.read(session.id);
+  assert.equal(checkpoint, null);
+  assert.deepEqual(messages, [previous]);
+  assert.equal(turns, 0);
+});
+
 test('a truncated final line is skipped rather than fatal', (t) => {
   // The only way one gets there is a process dying mid-write, and the line it
   // was writing is the one thing nobody needs.

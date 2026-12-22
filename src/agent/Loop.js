@@ -143,6 +143,7 @@ export class Loop {
   // every failure: a model told what went wrong usually fixes it, and a model
   // told nothing repeats it.
   async #runOne(call, signal) {
+    signal?.throwIfAborted();
     const fail = (message) => ({ ok: false, content: `Error: ${message}` });
 
     if (!call.valid) {
@@ -157,7 +158,8 @@ export class Loop {
 
     let decision = this.#policy.decide(tool);
     if (decision === DECISION.ask) {
-      const answer = await this.#prompt.ask(tool, call.args, this.#policy.questions(tool));
+      const answer = await this.#prompt.ask(tool, call.args, this.#policy.questions(tool), { signal });
+      signal?.throwIfAborted();
       decision = answer.decision;
       this.#policy.record(tool, answer);
       if (decision === DECISION.deny) return fail(answer.reason ?? 'not permitted');
