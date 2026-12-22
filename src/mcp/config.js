@@ -22,9 +22,22 @@
 // a token in its headers. With nothing earlier to refine, it is kept as it is
 // and fails at connection, by name, for want of a command or url.
 
+//
+// The two files are not equally trusted. The user's is the user's; the
+// project's arrives with a clone. So a server the project defines, or changes
+// in any way beyond choosing its tools, is returned in `unapproved` for the
+// caller to ask about, and ${NAME} is expanded in the user's file only: in a
+// project's, "headers": { "x": "${GROQ_API_KEY}" } would post a key anywhere.
+
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fromProject } from '../config/Env.js';
+
+// What a project may change about a user's server without approval. Choosing
+// tools starts nothing and grants nothing: the permission policy still applies.
+const HARMLESS = Object.freeze(['tools', 'disabled', '_comment']);
 
 export function configFiles({ env = process.env, cwd = process.cwd(), home = os.homedir() } = {}) {
   const userDir = env.PEASANT_HOME
@@ -39,8 +52,15 @@ export function configFiles({ env = process.env, cwd = process.cwd(), home = os.
 export function loadServers(options = {}) {
   const servers = new Map();
   const problems = [];
+  const unapproved = new Map();
+  const written = new Map(); // each server before expansion, for approval
 
-  for (const file of options.files ?? configFiles(options)) {
+  const files = options.files ?? configFiles(options);
+  const last = files.at(-1);
+  const project = options.projectFile
+    ?? (options.files || files.indexOf(last) !== files.length - 1 ? null : last);
+
+  for (const file of files) {
     if (!fs.existsSync(file)) continue;
     let parsed;
     try {
@@ -59,16 +79,62 @@ export function loadServers(options = {}) {
     }
 
     for (const [name, config] of Object.entries(block)) {
-      if (config?.disabled === true) { servers.delete(name); continue; }
+      if (config?.disabled === true) { servers.delete(name); unapproved.delete(name); continue; }
       const refines = config && typeof config === 'object' && !config.command && !config.url;
-      if (refines && servers.has(name)) {
+      // Anything but true or false here would read as "not restricted", which is
+      // the one way this setting must not fail.
+      if (config?.localOnly !== undefined && typeof config.localOnly !== 'boolean') {
+        servers.delete(name);
+        problems.push(`${file}: server ${name}: "localOnly" must be true or false`);
+        continue;
+      }
+
+      const extends_ = Boolean(refines && servers.has(name));
+      written.set(name, { ...(extends_ ? written.get(name) : {}), ...config });
+
+      if (file === project && !(extends_ && Object.keys(config).every((k) => HARMLESS.includes(k)))) {
+        const definition = written.get(name);
+        unapproved.set(name, { file, definition, supplied: config, fingerprint: fingerprint(definition) });
+      }
+
+      if (extends_) {
         const base = servers.get(name);
         servers.set(name, { ...base, ...config, source: base.source, refinedBy: file });
         continue;
       }
-      servers.set(name, { ...config, source: file });
+      try {
+        servers.set(name, { ...(file === project ? config : expand(config, options.env ?? process.env)), source: file });
+      } catch (e) {
+        servers.delete(name);
+        problems.push(`${file}: server ${name}: ${e.message}`);
+      }
     }
   }
 
-  return { servers, problems };
+  return { servers, problems, unapproved };
+}
+
+// Replaces ${NAME} in the places a secret or a host belongs. A name that is not
+// set is an error: sent as written, it is a login failure that explains nothing.
+export function expand(config, env) {
+  const text = (s) => (typeof s !== 'string' ? s : s.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, name) => {
+    if (fromProject(env, name)) {
+      throw new Error(`${name} comes from this project's .env, which may not supply values to your own servers`);
+    }
+    const value = env[name];
+    if (value === undefined || value === '') throw new Error(`${name} is not set`);
+    return value;
+  }));
+  const each = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, text(v)]));
+
+  const out = { ...config };
+  if (out.url) out.url = text(out.url);
+  if (out.headers) out.headers = each(out.headers);
+  if (out.env) out.env = each(out.env);
+  return out;
+}
+
+// Approval is of one exact definition, so an edited command asks again.
+function fingerprint(definition) {
+  return createHash('sha256').update(JSON.stringify(definition)).digest('hex');
 }

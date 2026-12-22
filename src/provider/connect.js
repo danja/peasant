@@ -59,6 +59,7 @@ export async function connect(env, { signal, onProgress = () => {} } = {}) {
     // instead of a number buried in a translation function.
     config.maxOutputTokens = prefs.maxOutputTokens;
     config.streamIdleMs = prefs.streamIdleMs;
+    config.backoffMs = prefs.backoffMs;
     const client = new ProviderClient(config);
     try {
       if (!config.model) {

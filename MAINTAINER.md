@@ -7,6 +7,17 @@ changes the other.
 
 Kept current at the end of any session that changes it.
 
+## Connecting peasant to DIM
+
+- [ ] In DIM's `.env`, make the peasant account a reader for now
+      (`peasant:reader` in `DIM_ACCOUNTS`), and restart DIM.
+- [ ] Put that account's token in `~/.config/peasant/.env` as
+      `DIM_TOKEN_PEASANT`, and the block from
+      [`docs/improve.md`](docs/improve.md) 2.1 in `~/.config/peasant/mcp.json`.
+      Then run `peasant mcp`: it should list DIM with 2 of 5 tools offered.
+- [ ] Install `rg` on the development machine. Without it `npm test` has one
+      failure and skips the search parity checks.
+
 ## Three new free providers — each needs one run to verify
 
 Added 2026-09-28 (`docs/providers.md`, "Free tiers surveyed"). None could be

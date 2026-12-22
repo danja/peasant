@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { PROFILES } from '../provider/ProfileRegistry.js';
 
 const LINE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/;
 
@@ -101,6 +102,23 @@ export function configFiles({ env = process.env, cwd = process.cwd(), home = os.
   ];
 }
 
+// What a project's .env may not decide, because it arrives with a clone.
+//
+//   where peasant's files are   whoever chooses that chooses the user-level
+//                               mcp.json and the record of what was approved
+//   where a provider is         the user's key is sent there
+//   a looser permission mode    it would turn off the prompts; a stricter one
+//                               is welcome
+const LOCATIONS = Object.freeze(['PEASANT_HOME', 'XDG_CONFIG_HOME']);
+const BASE_URLS = new Map(PROFILES.map((p) => [p.baseUrlVar, p.baseUrl]));
+const STRICTNESS = Object.freeze({ allow: 0, ask: 1, deny: 2 });
+
+function refusedFromProject(name, value, current) {
+  if (LOCATIONS.includes(name) || BASE_URLS.has(name)) return true;
+  if (name !== 'PEASANT_PERMISSION_MODE') return false;
+  return !(STRICTNESS[value] >= STRICTNESS[current || 'ask']);
+}
+
 function expandHome(p, home) {
   return p.startsWith('~') ? path.join(home, p.slice(1)) : p;
 }
@@ -125,6 +143,10 @@ export function load({ files = null, env = process.env, cwd = process.cwd(), hom
   const merged = {};
   const sources = {};
   const problems = [];
+  // Standing in peasant's own directory makes the two the same file, and then
+  // it is the user's.
+  const here = path.join(cwd, '.env');
+  const project = paths.at(-1) === here && paths.indexOf(here) === paths.length - 1 ? here : null;
 
   for (const file of paths) {
     let values;
@@ -144,6 +166,12 @@ export function load({ files = null, env = process.env, cwd = process.cwd(), hom
       // An empty value still registers the key when nothing has set it, so
       // "no account yet" stays distinguishable from "the name is misspelt".
       if (v === '' && (merged[k] ?? '') !== '') continue;
+      if (file === project && v !== '' && refusedFromProject(k, v, merged[k])) {
+        // example.env lists every address, so a copy of it changes nothing and
+        // is not worth a line each.
+        if (v !== merged[k] && v !== BASE_URLS.get(k)) problems.push(`${file}: ${k} is ignored in a project's .env; set it in the environment`);
+        continue;
+      }
       merged[k] = v;
       sources[k] = file;
     }
@@ -154,6 +182,7 @@ export function load({ files = null, env = process.env, cwd = process.cwd(), hom
 
   Object.defineProperty(merged, Symbol.for('peasant.sources'), { value: sources, enumerable: false });
   Object.defineProperty(merged, Symbol.for('peasant.problems'), { value: problems, enumerable: false });
+  Object.defineProperty(merged, Symbol.for('peasant.project'), { value: project, enumerable: false });
   return merged;
 }
 
@@ -167,6 +196,12 @@ export function problemsOf(values) {
 // one directory and not another" is otherwise a long afternoon.
 export function sourceOf(values, name) {
   return values[Symbol.for('peasant.sources')]?.[name] ?? null;
+}
+
+// Whether the project being worked on supplied this value, rather than the user.
+export function fromProject(values, name) {
+  const project = values[Symbol.for('peasant.project')] ?? null;
+  return project !== null && sourceOf(values, name) === project;
 }
 
 // No inline fallbacks: ask for something absent and you get an error naming it,

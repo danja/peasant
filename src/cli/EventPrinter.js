@@ -74,6 +74,10 @@ export class EventPrinter {
         term.line(term.paint(`    ${firstLine(ev.content)}`, ev.ok ? 'grey' : 'yellow'));
         break;
 
+      case 'local-only':
+        term.line(term.paint('    this conversation now goes to local providers only', 'yellow'));
+        break;
+
       case 'compacted':
         this.#render.flush();
         term.endLine();

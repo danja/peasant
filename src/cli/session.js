@@ -55,14 +55,14 @@ export async function session(term, env, { allowAll, resume = null }) {
         `no session to resume in ${ctx.root}. "peasant sessions" lists what there is.`, 'yellow'));
     } else {
       try {
-        const { messages, turns: past, checkpoint: saved } = store.read(found.id);
+        const { messages, turns: past, checkpoint: saved, localOnly } = store.read(found.id);
         // A session recorded before the system message was persisted, or one
         // saved by an older version, gets a fresh one rather than continuing
         // with no instructions at all.
         const restored = messages[0]?.role === 'system'
           ? messages
           : [{ role: 'system', content: systemPrompt({ root: ctx.root, context: ctx.context }) }, ...messages];
-        conversation = Conversation.fromJSON(restored);
+        conversation = Conversation.fromJSON(restored, { localOnly });
         // An interrupted session can have been saved mid-turn, with tool calls
         // that were never answered. Resuming into that state would refuse every
         // message, so the orphans are closed off first.
@@ -82,7 +82,7 @@ export async function session(term, env, { allowAll, resume = null }) {
   }
 
   if (record === null) {
-    record = store.create({ root: ctx.root });
+    record = store.create({ root: ctx.root, keep: ctx.prefs.keepSessions });
     // From zero, not from the current length: the system message is part of the
     // conversation and a session resumed without it has lost its instructions.
     known = record.sync(conversation.messages, 0);
@@ -145,7 +145,7 @@ export async function session(term, env, { allowAll, resume = null }) {
           conversation = fresh(ctx.root, ctx.context);
           turns = 0;
           checkpoint = null;
-          record = store.create({ root: ctx.root });
+          record = store.create({ root: ctx.root, keep: ctx.prefs.keepSessions });
           known = conversation.length;
           record.sync(conversation.messages, 0);
           term.line(term.paint(
@@ -158,7 +158,7 @@ export async function session(term, env, { allowAll, resume = null }) {
             term.line('  No task checkpoint to rewind to.');
             return true;
           }
-          conversation = Conversation.fromJSON(checkpoint.messages);
+          conversation = Conversation.fromJSON(checkpoint.messages, { localOnly: conversation.localOnly });
           turns = checkpoint.turns;
           known = conversation.length;
           record.rewind();
@@ -254,6 +254,7 @@ export async function session(term, env, { allowAll, resume = null }) {
       const outcome = await runTurn(term, loop, conversation, { signal, router: ctx.router });
       conversation = outcome.conversation;
     } finally {
+      record.restrict(conversation);
       if (conversation !== before) {
         record.reset(conversation.messages);
         known = conversation.length;

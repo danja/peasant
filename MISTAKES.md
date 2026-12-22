@@ -2,6 +2,31 @@
 
 Newest first. What happened, the root cause, and what now prevents it.
 
+## 2026-12-22: four settings that did nothing
+
+**What happened.** `PEASANT_MAX_TOOL_RESULT`, `PEASANT_KEEP_RECENT`,
+`PEASANT_BACKOFF_MS` and `PEASANT_KEEP_SESSIONS` were documented, parsed and
+validated, and had no effect.
+
+**Root cause.** Each consumer had a default parameter reading `DEFAULTS`, so a
+caller that forgot to pass the setting looked exactly like one using the default.
+The tests checked the preferences object, not what peasant did with it.
+
+**Prevention.** `tests/guard/preferences-used.test.js` fails if nothing in `src/`
+reads a resolved preference. It found the fourth on its first run.
+
+## 2026-12-22: documentation claimed MCP protections that did not exist
+
+**What happened.** `docs/mcp.md` said servers never receive provider keys by
+accident and that a broken server does not stop peasant. Exported keys were
+passed on. A server that exited at once, or an HTTP one that never answered,
+crashed peasant. A cloned repository could also run a command at startup.
+
+**Root cause.** The claims were not tested by their effect. The tests covered a
+command that does not exist, which was one kind of broken server that was handled.
+
+**Prevention.** `tests/unit/mcp-trust.test.js` tests each claim by its effect.
+
 ## 2026-12-20 — `git stash` run without approval
 
 **What happened.** While checking whether five `npm test` failures predated the

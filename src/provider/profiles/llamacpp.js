@@ -33,6 +33,7 @@ export default defineProfile({
   contextWindowVar: 'LLAMA_ARG_CTX_SIZE',
   body: thinking,
   requiresKey: false,
+  local: true,
   autoEnable: false,
   verified: false,
   prefer: [/./],

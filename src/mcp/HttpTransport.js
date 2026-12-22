@@ -18,6 +18,7 @@ export class HttpTransport {
   #onClose = () => {};
   #fetch;
   #closed = false;
+  #inFlight = new AbortController();
 
   constructor({ url, headers = {}, fetch: fetchImpl = globalThis.fetch }) {
     const parsed = new URL(url);
@@ -54,6 +55,7 @@ export class HttpTransport {
         ...this.#headers,
       },
       body: text,
+      signal: this.#inFlight.signal,
     });
 
     // The server assigns a session on initialize and expects it echoed back on
@@ -103,6 +105,9 @@ export class HttpTransport {
   async close() {
     if (this.#closed) return;
     this.#closed = true;
+    // A server that accepted a request and never answered would otherwise keep
+    // the process alive long after we gave up on it.
+    this.#inFlight.abort();
     // Politely ends the session where the server supports it; a server that
     // does not is not a problem worth reporting.
     if (this.#sessionId) {

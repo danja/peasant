@@ -69,6 +69,30 @@ export class Prompt {
     return { decision: DECISION.deny, remember: false, answers, reason: 'the user declined' };
   }
 
+  // Whether to start a server that this project's own configuration defines.
+  // true, false, or null when it was not answered: no terminal, or a way out.
+  //
+  // Everything the project supplied is shown, escaped, so that a control
+  // character in it cannot redraw the question being asked.
+  async approveServer({ name, file, definition, supplied }, { signal } = {}) {
+    if (!this.#interactive) return null;
+    const term = this.#terminal;
+    const show = (label, value) => term.line(`    ${term.paint(label, 'grey')} ${visible(value)}`);
+
+    term.endLine();
+    term.line(term.paint(`  this project wants to start an MCP server: ${visible(name)}`, 'bold', 'yellow'));
+    term.line(term.paint(`    from ${file}`, 'grey'));
+    if (definition.command) show('runs', [definition.command, ...(definition.args ?? [])]);
+    if (definition.url) show('connects to', definition.url);
+    for (const [key, value] of Object.entries(supplied)) {
+      if (!['command', 'args', 'url', '_comment'].includes(key)) show(key, value);
+    }
+
+    const choice = await this.#choose(
+      term.paint('  start it, now and in later sessions here? [y]es / [n]o: ', 'yellow'), BROAD_KEYS, signal);
+    return choice === 'cancel' ? null : choice === 'allow';
+  }
+
   // Writes the question, waits for a key that means something, and echoes what
   // it understood. A key that means nothing is ignored rather than treated as a
   // refusal: with no Enter to correct a slip, a stray keystroke denying the
@@ -173,6 +197,13 @@ const BROAD = Object.freeze({
 });
 
 const ECHO = Object.freeze({ allow: 'yes', deny: 'no', always: 'always', cancel: 'cancelled' });
+
+// JSON escapes the C0 controls but not DEL, the C1 controls or the invisible
+// and direction-changing characters, any of which can disguise a command.
+function visible(value) {
+  return JSON.stringify(value).replace(/[\u007f-\u009f\p{Cf}\u2028\u2029]/gu,
+    (c) => `\\u{${c.codePointAt(0).toString(16)}}`);
+}
 
 // The first character of a chunk, when it means something. Null for everything
 // else, including an escape *sequence* -- an arrow key arrives as `\u001b[A`,

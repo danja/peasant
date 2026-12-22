@@ -56,15 +56,14 @@ export class JsonRpc {
       });
     });
 
-    try {
-      await this.#transport.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
-    } catch (err) {
-      // Never sent, so never answered: settle it now. Left pending, its timer
-      // would reject a promise nobody awaits, and that ends the process.
-      promise.catch(() => {});
-      this.#pending.get(id)?.reject(err);
-      throw err;
-    }
+    // Not awaited. Over HTTP, sending lasts until the server answers, so waiting
+    // for it here meant the timeout rejected a promise nobody was watching yet,
+    // and that ends the process. A failure to send settles the request at once.
+    this.#transport.send(JSON.stringify({ jsonrpc: '2.0', id, method, params })).catch((err) => {
+      const waiting = this.#pending.get(id);
+      this.#pending.delete(id);
+      waiting?.reject(err);
+    });
     return promise;
   }
 

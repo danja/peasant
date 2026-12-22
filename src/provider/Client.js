@@ -226,7 +226,7 @@ export class ProviderClient {
     }
 
     if (res.status === 429) {
-      const waited = this.#limiter.note429(res.headers);
+      const waited = this.#limiter.note429(res.headers, { defaultBackoffMs: this.#config.backoffMs });
       const text = await res.text().catch(() => '');
       throw new ProviderError(`${this.name}: rate limited, retry in ${Math.ceil(waited / 1000)}s`, {
         status: 429, provider: this.name, headers: res.headers, body: text, kind: 'rate-limit',

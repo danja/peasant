@@ -5,9 +5,11 @@
 // to fail.
 
 import { spawn } from 'node:child_process';
+import { withoutKeys } from '../provider/keys.js';
 
 export class StdioTransport {
   #child = null;
+  #exited = false;
   #buffer = '';
   #decoder = new TextDecoder('utf-8');
   #onMessage = () => {};
@@ -31,10 +33,8 @@ export class StdioTransport {
     this.#child = spawn(this.#command, this.#args, {
       cwd: this.#cwd,
       stdio: ['pipe', 'pipe', 'pipe'],
-      // The server's environment is the parent's plus whatever the config
-      // adds -- a server that needs a token gets it from its own block, not
-      // from peasant's provider keys by accident.
-      env: { ...process.env, ...this.#env },
+      // A server that needs a provider key is given it in its own `env` block.
+      env: { ...withoutKeys(), ...this.#env },
     });
 
     this.#child.stdout.on('data', (chunk) => this.#read(chunk));
@@ -43,7 +43,10 @@ export class StdioTransport {
       this.#stderr.push(String(chunk));
       if (this.#stderr.length > 200) this.#stderr.splice(0, this.#stderr.length - 200);
     });
-    this.#child.on('close', () => this.#onClose());
+    this.#child.on('close', () => { this.#exited = true; this.#onClose(); });
+    // Writing to a server that has already exited raises EPIPE here, and an
+    // unhandled stream error ends peasant. `close` reports the failure.
+    this.#child.stdin.on('error', () => {});
 
     // `spawn` fires when the process is actually running and `error` when it
     // could not start, which is exactly the question. An earlier version waited
@@ -87,6 +90,7 @@ export class StdioTransport {
     // exit when its stdin closes; SIGKILL is the backstop.
     const child = this.#child;
     this.#child = null;
+    if (this.#exited) return; // `close` has been and gone; waiting would be two seconds of nothing
     await new Promise((resolve) => {
       const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* gone */ } resolve(); }, 2000);
       child.once('close', () => { clearTimeout(timer); resolve(); });

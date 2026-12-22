@@ -17,6 +17,11 @@
 //     "workspaces": {
 //       "/home/me/project": { "mcp": false, "servers": { "valis": true }, "tools": { "mcp_x_y": true } } } }
 //
+// `approvals` beside those records which of the project's own MCP servers may be
+// started at all, each bound to a hash of its definition:
+//
+//   "approvals": { "local": { "fingerprint": "...", "allow": true } }
+//
 // This is peasant's own file, so a malformed one is an error rather than
 // something to skip: skipping it would quietly forget every refusal in it.
 
@@ -33,7 +38,7 @@ export function grantsFile(env = process.env, home = os.homedir()) {
   return path.join(dataDir(env, home), 'permissions.json');
 }
 
-function empty() { return { mcp: null, servers: {}, tools: {} }; }
+function empty() { return { mcp: null, servers: {}, tools: {}, approvals: {} }; }
 
 export class Grants {
   #file;
@@ -65,6 +70,18 @@ export class Grants {
   server(name) { return this.#here().servers[name] ?? null; }
   tool(name) { return this.#here().tools[name] === true; }
 
+  // true, false, or null when this exact definition was never answered.
+  approval(name, fingerprint) {
+    const said = this.#here().approvals?.[name];
+    return said?.fingerprint === fingerprint ? said.allow : null;
+  }
+
+  recordApproval(name, fingerprint, allow) {
+    const here = { ...empty(), ...this.#here() };
+    here.approvals = { ...here.approvals, [name]: { fingerprint, allow } };
+    this.#save(here);
+  }
+
   // `scope` is 'mcp', 'server' or 'tool'; `name` is the server or tool name.
   record(scope, name, allow) {
     const here = { ...empty(), ...this.#here() };
@@ -72,6 +89,10 @@ export class Grants {
     else if (scope === 'server') here.servers = { ...here.servers, [name]: allow };
     else if (scope === 'tool') here.tools = { ...here.tools, [name]: allow };
     else throw new Error(`unknown permission scope ${JSON.stringify(scope)}`);
+    this.#save(here);
+  }
+
+  #save(here) {
     this.#all.workspaces[this.#root] = here;
     if (this.#file !== null) write(this.#file, this.#all);
   }

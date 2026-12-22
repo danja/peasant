@@ -27,6 +27,9 @@ export default defineProfile({
   // tells the budget what that is, so compaction happens before truncation.
   contextWindowVar: 'OLLAMA_CONTEXT_LENGTH',
   requiresKey: false,
+  local: true,
+  // A signed-in Ollama runs `name:cloud` and `name:size-cloud` on ollama.com.
+  hostedModels: [/[:-]cloud$/i],
   autoEnable: false,
   verified: false,
 

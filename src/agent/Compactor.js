@@ -15,6 +15,7 @@
 
 import { Conversation } from './Conversation.js';
 import { ContextBudget } from './ContextBudget.js';
+import { DEFAULTS } from '../config/preferences.js';
 
 // The word limit is scaled to what is being replaced, not fixed.
 //
@@ -43,10 +44,12 @@ const WORDS_PER_TOKEN = 0.75;
 export class Compactor {
   #router;
   #estimator;
+  #keepRecent;
 
-  constructor({ router, estimator }) {
+  constructor({ router, estimator, keepRecent = DEFAULTS.keepRecent }) {
     this.#router = router;
     this.#estimator = estimator;
+    this.#keepRecent = keepRecent;
   }
 
   // Returns a new Conversation, or the original when there is nothing worth
@@ -69,7 +72,7 @@ export class Compactor {
   // over budget is exactly the moment a summary cannot be sent either. So when
   // the summary is unaffordable -- or fails, or comes back empty -- there is a
   // mechanical fallback that costs nothing and always makes progress.
-  async compact(conversation, { signal, keepRecent, canAfford = null, targetFits = null } = {}) {
+  async compact(conversation, { signal, keepRecent = this.#keepRecent, canAfford = null, targetFits = null } = {}) {
     const messages = conversation.messages;
     const { system, older, recent } = ContextBudget.split(messages, { keepRecent });
 
@@ -109,7 +112,7 @@ export class Compactor {
 
     let summary;
     try {
-      summary = await this.#summarise(transcript, words, signal);
+      summary = await this.#summarise(transcript, words, { signal, localOnly: conversation.localOnly });
     } catch (e) {
       if (e?.name === 'AbortError') throw e;
       return mechanical(`summary failed: ${e.message}`);
@@ -124,7 +127,7 @@ export class Compactor {
       { role: 'user', content: `Notes from earlier in this session:\n\n${summary}` },
       { role: 'assistant', content: 'Understood. Continuing from those notes.' },
       ...recent,
-    ]);
+    ], { localOnly: conversation.localOnly });
 
     const after = this.#estimator.estimate({ messages: rebuilt.messages });
 
@@ -201,7 +204,7 @@ export class Compactor {
   }
 
   #result(conversation, messages, { before, why, changed }) {
-    const rebuilt = Conversation.fromJSON(messages);
+    const rebuilt = Conversation.fromJSON(messages, { localOnly: conversation.localOnly });
     const after = this.#estimator.estimate({ messages: rebuilt.messages });
 
     if (after >= before) {
@@ -219,7 +222,7 @@ export class Compactor {
     };
   }
 
-  async #summarise(transcript, words, signal) {
+  async #summarise(transcript, words, { signal, localOnly }) {
     // The summary request carries no tools: they are the largest single item in
     // a normal request, measured at 738 tokens, and a summary has no use for
     // them.
@@ -231,6 +234,7 @@ export class Compactor {
       maxTokens: Math.ceil(words / WORDS_PER_TOKEN) + 100,
       temperature: 0,
       signal,
+      localOnly,
     }, { estimatedTokens: this.#estimator.estimate({ messages: [{ role: 'user', content: transcript }] }) })) {
       if (ev.type === 'done') content = ev.result.content;
     }

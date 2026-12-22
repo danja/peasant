@@ -18,17 +18,19 @@ export class Loop {
   #prompt;
   #root;
   #maxTurns;
+  #maxToolResultChars;
   #budget;
   #compactor;
   #estimator;
 
-  constructor({ router, tools, policy, prompt, root, maxTurns = DEFAULTS.maxTurns, budget = null, compactor = null, estimator = null }) {
+  constructor({ router, tools, policy, prompt, root, maxTurns = DEFAULTS.maxTurns, maxToolResultChars = DEFAULTS.maxToolResultChars, budget = null, compactor = null, estimator = null }) {
     this.#router = router;
     this.#tools = tools;
     this.#policy = policy;
     this.#prompt = prompt;
     this.#root = root;
     this.#maxTurns = maxTurns;
+    this.#maxToolResultChars = maxToolResultChars;
     this.#budget = budget;
     this.#compactor = compactor;
     this.#estimator = estimator;
@@ -55,7 +57,7 @@ export class Loop {
       // Compact *before* asking, not after a refusal: a request that does not
       // fit costs a round trip and, on a free tier, possibly a cooldown.
       if (this.#budget && this.#compactor) {
-        const client = this.#router.clients[0];
+        const client = this.#router.eligible({ localOnly: current.localOnly })[0];
         if (client && this.#budget.shouldCompact(current, toolSpecs, client)) {
           const before = this.#budget.estimate(current, toolSpecs);
           const outcome = await this.#compactor.compact(current, {
@@ -90,7 +92,7 @@ export class Loop {
 
       let result = null;
       for await (const ev of this.#router.stream(
-        { messages: current.messages, tools: toolSpecs, signal },
+        { messages: current.messages, tools: toolSpecs, signal, localOnly: current.localOnly },
         { estimatedTokens: predicted },
       )) {
         if (ev.type === 'done') { result = ev.result; break; }
@@ -130,7 +132,11 @@ export class Loop {
       // reject outright and others quietly mishandle.
       for (const call of result.toolCalls) {
         yield { type: 'tool-start', name: call.name, args: call.args };
-        const { ok, content } = await this.#runOne(call, signal);
+        const { ok, content, localOnly } = await this.#runOne(call, signal);
+        if (localOnly && !current.localOnly) {
+          current.restrict();
+          yield { type: 'local-only', name: call.name };
+        }
         current.toolResult(call.id, content);
         yield { type: 'tool-result', name: call.name, ok, content };
       }
@@ -156,6 +162,11 @@ export class Loop {
       return fail(`there is no tool called ${call.name}. Available: ${this.#tools.map((t) => t.name).join(', ')}`);
     }
 
+    // Asked first, because afterwards the conversation could not be sent on.
+    if (tool.localOnly && this.#router.eligible({ localOnly: true }).length === 0) {
+      return fail(`${tool.name} returns content that may only go to a local provider, and none is available.`);
+    }
+
     let decision = this.#policy.decide(tool);
     if (decision === DECISION.ask) {
       const answer = await this.#prompt.ask(tool, call.args, this.#policy.questions(tool), { signal });
@@ -166,15 +177,17 @@ export class Loop {
     }
     if (decision === DECISION.deny) return fail(`${tool.name} is not permitted in this session.`);
 
+    // A failure is restricted too: its message comes from the same server.
+    const { localOnly } = tool;
     try {
-      return { ok: true, content: await tool.invoke(call.args, { root: this.#root, signal }) };
+      return { ok: true, localOnly, content: await tool.invoke(call.args, { root: this.#root, signal, maxChars: this.#maxToolResultChars }) };
     } catch (e) {
       if (e?.name === 'AbortError') throw e;
-      if (e instanceof ToolError) return fail(e.message);
+      if (e instanceof ToolError) return { ...fail(e.message), localOnly };
       // An unexpected failure is still reported rather than thrown: the model
       // can often work around one, and it cannot work around a session that
       // ended.
-      return fail(`${tool.name} failed: ${e.message}`);
+      return { ...fail(`${tool.name} failed: ${e.message}`), localOnly };
     }
   }
 }

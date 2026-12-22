@@ -13,6 +13,7 @@ export function makeLoop({ router, policy, prompt, root, budget, compactor, esti
     // here, which is the point of the adapter.
     tools: tools ?? TOOLS,
     policy, prompt, root, budget, compactor, estimator, maxTurns: prefs?.maxTurns,
+    maxToolResultChars: prefs?.maxToolResultChars,
   });
 }
 

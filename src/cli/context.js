@@ -32,7 +32,11 @@ export async function build(term, env, { allowAll = false, readOnly = false, sig
 
   const estimator = new TokenEstimator();
   const budget = new ContextBudget({ estimator, compactAt: prefs.compactAt });
-  const compactor = new Compactor({ router, estimator });
+  const compactor = new Compactor({ router, estimator, keepRecent: prefs.keepRecent });
+
+  // Answers to the MCP permission questions, from earlier sessions in this
+  // workspace, and which of the project's own servers may be started.
+  const grants = Grants.open({ root, env });
 
   // MCP servers are other people's processes and other people's hosts. One
   // being broken is a normal Tuesday and must not stop peasant starting.
@@ -41,7 +45,8 @@ export async function build(term, env, { allowAll = false, readOnly = false, sig
   let mcpAlwaysAllow = [];
   if (mcp) {
     const result = await connectServers({
-      env, cwd: root, signal,
+      env, cwd: root, signal, grants, timeoutMs: prefs.mcpConnectTimeoutMs,
+      approve: (request, options) => prompt.approveServer(request, options),
       onProgress: (m) => { if (!quiet) term.status(term.paint(`  ${m}...`, 'grey')); },
     });
     term.clearStatus();
@@ -58,9 +63,7 @@ export async function build(term, env, { allowAll = false, readOnly = false, sig
     // Only ever from a server's own configuration: a deliberate act by whoever
     // set the server up, not an inference peasant makes.
     allow: mcpAlwaysAllow,
-    // Answers to the MCP permission questions, from earlier sessions in this
-    // workspace. Only consulted for MCP tools.
-    grants: Grants.open({ root, env }),
+    grants,
   });
 
   // Standing instructions from configuration, folded into the system prompt.

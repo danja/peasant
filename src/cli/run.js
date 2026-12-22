@@ -33,7 +33,7 @@ async function runTask(term, ctx, env, task, { readOnly, signal, event }) {
   // Recorded like an interactive session. A long task that fails halfway is
   // worth resuming rather than starting again, and it cost real tokens to get
   // that far.
-  const record = Store.open({ env }).create({ root: ctx.root });
+  const record = Store.open({ env }).create({ root: ctx.root, keep: ctx.prefs.keepSessions });
   record.sync(conversation.messages, 0);
   record.turn(1);
   term.line(term.paint(`  session ${record.id}`, 'grey'));
@@ -53,6 +53,7 @@ async function runTask(term, ctx, env, task, { readOnly, signal, event }) {
   } finally {
     // Whatever happened, including an interrupt, what was reached is kept.
     const final = outcome?.conversation ?? conversation;
+    record.restrict(final);
     record.reset(final.messages, { reason: 'final' });
   }
   signal?.throwIfAborted();

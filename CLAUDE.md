@@ -67,7 +67,7 @@ zero-dependency and no-native rules still matter, because they are what stop a
 - `src/compat/` — `Preflight.js`, the startup capability check, sharing its checks with
   `tests/compat`
 - `src/config/` — `Config.js` (defaults → file → `${ENV}` → environment), `Env.js`
-- `src/provider/` — `Client.js`, `SseParser.js`, `ToolCallAssembler.js`,
+- `src/provider/` — `keys.js` (what other processes must not inherit), `Client.js`, `SseParser.js`, `ToolCallAssembler.js`,
   `RateLimiter.js`, `Router.js`, `ProfileRegistry.js`, `Credentials.js` (reads
   another tool's login, never writes it), `profiles/` (one file per provider) and
   `dialects/` (one file per wire format — a dialect is named after the format,
@@ -119,6 +119,9 @@ being broken — and if the answer is "a careful reader", write the check instea
 | An MCP tool not declared read-only is treated as mutating | `tests/unit/mcp.test.js` |
 | Every tool declares `mutates`; the permission policy reads nothing else | same |
 | No tool reads or writes outside the workspace | `tests/unit/tools.test.js` |
+| Every preference is read by the code it controls | `tests/guard/preferences-used.test.js`, `tests/unit/settings-reach.test.js` |
+| A repository's files cannot start a server, receive a key through one, or move peasant's records unapproved | `tests/unit/mcp-trust.test.js` |
+| What a `localOnly` MCP server returns is sent only to local providers | `tests/unit/local-only.test.js` |
 
 **Never hardcode a rate limit or a context window.** There is no guard for this
 and there does not need to be: `RateLimiter` holds no limit values at all,
@@ -150,6 +153,7 @@ the moment it happens — that is what makes the next one cheap.
 | Renamed a profile field `anthropicVersion` → `apiVersion` in `profiles/generic.js` | `dialects/messages.js`, which still read the old name | The version header went out as `undefined`. Caught by a test written minutes later in the same session; nothing structural connected the two files. 2026-09-15. |
 | Captured a Google tool-call response containing `extra_content.google.thought_signature` | `ToolCallAssembler` and `Conversation`, which read only the fields they already knew | Gemini 3.x requires the signature echoed back and answers 400 without it, so tool-using sessions died on turn two while `peasant ask` worked. The capture proving it sat in `docs/raw/` for three days, read by five passing tests — none of which looks at a field it was not expecting. Nothing compared what a provider *sends* against what we *consume*. 2026-09-15. |
 | Gave `bin/probe-providers.js` an `--only <provider>` flag | `tests/unit/lib/fixtures.js`, which resolved captures by "newest directory wins" | A one-provider probe wrote a dated directory holding one provider, and the suite lost every other provider's fixtures at a stroke. Surfaced as `ENOENT` on a Mistral capture that was still on disk and had not been touched, so the error named a file and a provider that were both innocent. Now indexed per filename, with `tests/unit/fixtures.test.js` asserting it. 2026-09-15. |
+| Added settings to `preferences.js` and `example.env` | The callers in `Loop`, `Compactor`, `Client` and `Store`, which went on reading `DEFAULTS` | Four documented settings did nothing, including `PEASANT_KEEP_SESSIONS`, so asking to keep more sessions still deleted them at 100. Now bound by `tests/guard/preferences-used.test.js`. 2026-12-22. |
 
 **When adding a runtime dependency on a path, a value, or a list, find what else has to
 agree with it — and write the test that binds them.** A test asserting that two lists match

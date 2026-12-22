@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { defineTool, ToolError } from './Tool.js';
+import { withoutKeys } from '../provider/keys.js';
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 const MAX_TIMEOUT_MS = 600_000;
@@ -62,7 +63,7 @@ function execute(command, { cwd, timeoutMs, signal }) {
     const child = spawn('/bin/sh', ['-c', command], {
       cwd,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, PEASANT: '1' },
+      env: { ...withoutKeys(), PEASANT: '1' },
       detached: true,
     });
 

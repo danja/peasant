@@ -113,6 +113,7 @@ export class Store {
     let messages = [];
     let turns = 0;
     let checkpoint = null;
+    let localOnly = false;
 
     for (const line of text.split('\n')) {
       if (line.trim() === '') continue;
@@ -123,6 +124,9 @@ export class Store {
         case 'session': meta = { ...meta, ...record }; break;
         case 'message': messages.push(record.message); break;
         case 'reset': messages = []; break;
+        // Not undone by a reset or a rewind: what replaces the history may still
+        // carry what was in it.
+        case 'local-only': localOnly = true; break;
         case 'turn':
           checkpoint = typeof record.prompt === 'string'
             ? { prompt: record.prompt, messages: messages.slice(), turns }
@@ -138,7 +142,7 @@ export class Store {
         default: break;
       }
     }
-    return { meta, messages, turns, checkpoint };
+    return { meta, messages, turns, checkpoint, localOnly };
   }
 
   // Newest first, because that is the order anyone wants them in.
@@ -202,6 +206,10 @@ export class Session {
   message(message) { this.#append({ type: 'message', message }); }
 
   turn(n, prompt) { this.#append({ type: 'turn', n, prompt, at: new Date().toISOString() }); }
+
+  // Call before recording the messages it is about, so that no crash can leave
+  // them on disk without it.
+  restrict(conversation) { if (conversation.localOnly) this.#append({ type: 'local-only' }); }
 
   rewind() { this.#append({ type: 'rewind', at: new Date().toISOString() }); }
 

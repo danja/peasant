@@ -70,6 +70,14 @@ export const GENERIC = {
   // reading it stays one implementation in Credentials.js. See claude-code.js.
   credentialFile: null,
 
+  // Whether this is a model server on a machine the user controls. What an MCP
+  // server marked `localOnly` returns is sent to these and nowhere else. A
+  // loopback address does not prove it, since a tunnel looks the same.
+  local: false,
+
+  // Models a local server passes on to somebody else's machine.
+  hostedModels: [],
+
   // Extra headers, as a function of config so a profile can read env values.
   headers: () => ({}),
 

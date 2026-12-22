@@ -27,6 +27,12 @@ export class NoProviderError extends Error {
   }
 }
 
+// Whether this client's model runs on a machine the user controls.
+function isLocal(client) {
+  const { local, hostedModels } = client.profile;
+  return local === true && !hostedModels.some((re) => re.test(client.model ?? ''));
+}
+
 export class Router {
   #clients;
   #maxWaitMs;
@@ -50,6 +56,13 @@ export class Router {
   }
 
   get clients() { return this.#clients; }
+
+  // Who may be sent a conversation, in order. One marked `localOnly` holds
+  // something the user said must not leave their own machines.
+  eligible({ localOnly = false } = {}) {
+    const candidates = this.#rotate ? this.#clients : this.#clients.slice(0, 1);
+    return candidates.filter((c) => !this.#retired.has(c.name) && (!localOnly || isLocal(c)));
+  }
 
   // Moves one provider to the front for the rest of the session.
   //
@@ -92,7 +105,7 @@ export class Router {
   // Optimization: If we're running in a constrained environment (like free tier),
   // we can be more conservative about waiting by checking if we'd hit rate limits
   // even with the maxWaitMs threshold.
-  #select(estimatedTokens, tried) {
+  #select(estimatedTokens, tried, localOnly) {
     let plan = this.plan(estimatedTokens);
 
     // With rotation off there is only ever one candidate: the head of the
@@ -104,7 +117,8 @@ export class Router {
     // allowed to fail and report.
     if (!this.#rotate) plan = plan.slice(0, 1);
 
-    plan = plan.filter((p) => !tried.has(p.name) && !this.#retired.has(p.name));
+    const eligible = new Set(this.eligible({ localOnly }));
+    plan = plan.filter((p) => !tried.has(p.name) && eligible.has(p.client));
     if (plan.length === 0) return { choice: null, plan, exhausted: true };
 
     // Conservative approach: check if we're approaching a rate limit that would
@@ -130,8 +144,13 @@ export class Router {
 
   // One place where "which provider next, and what must we wait" is decided,
   // so the streaming and non-streaming paths cannot drift apart.
-  async #next(estimatedTokens, tried, signal) {
-    const { choice, plan, exhausted } = this.#select(estimatedTokens, tried);
+  async #next(estimatedTokens, tried, { signal, localOnly = false }) {
+    if (localOnly && tried.size === 0 && this.eligible({ localOnly }).length === 0) {
+      throw new NoProviderError(
+        'this conversation holds results from an MCP server marked localOnly, so it may only go to a '
+        + 'local provider, and none is available. Add one to PEASANT_PROVIDERS, or start a new conversation.', []);
+    }
+    const { choice, plan, exhausted } = this.#select(estimatedTokens, tried, localOnly);
 
     if (!choice) {
       if (exhausted) return null;
@@ -181,7 +200,7 @@ export class Router {
     const attempts = [];
 
     for (;;) {
-      const client = await this.#next(estimatedTokens, tried, request.signal);
+      const client = await this.#next(estimatedTokens, tried, request);
       if (!client) throw this.#giveUp(attempts);
       try {
         return await client.complete(request);
@@ -203,7 +222,7 @@ export class Router {
     const attempts = [];
 
     for (;;) {
-      const client = await this.#next(estimatedTokens, tried, request.signal);
+      const client = await this.#next(estimatedTokens, tried, request);
       if (!client) throw this.#giveUp(attempts);
 
       let started = false;

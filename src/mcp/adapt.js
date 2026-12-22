@@ -24,7 +24,7 @@ export function mutatesFor(tool) {
   return tool?.annotations?.readOnlyHint === true ? false : true;
 }
 
-export function adaptTool(client, tool, { nameOverride = null } = {}) {
+export function adaptTool(client, tool, { nameOverride = null, localOnly = false } = {}) {
   const name = nameOverride ?? sanitise(client.name, tool.name);
 
   return defineTool({
@@ -37,6 +37,7 @@ export function adaptTool(client, tool, { nameOverride = null } = {}) {
     mutates: mutatesFor(tool),
     external: true,
     server: client.name,
+    localOnly,
 
     async run(args, { signal }) {
       let result;
@@ -101,7 +102,9 @@ export function adaptAll(clients, { config = new Map() } = {}) {
         name = `${name}_${n}`;
       }
       taken.add(name);
-      tools.push(adaptTool(client, tool, { nameOverride: name }));
+      tools.push(adaptTool(client, tool, {
+        nameOverride: name, localOnly: config.get(client.name)?.localOnly === true,
+      }));
       // Matched on the server's own name, because that is what its
       // documentation calls it.
       if (allowed.has(tool.name) || allowed.has('*')) alwaysAllow.push(name);

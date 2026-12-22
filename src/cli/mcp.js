@@ -6,6 +6,8 @@ import { offeredBy } from '../mcp/adapt.js';
 import { workspaceRoot } from '../tools/paths.js';
 import { Grants } from '../permission/Grants.js';
 import { Policy, DECISION } from '../permission/Policy.js';
+import { Prompt } from '../permission/Prompt.js';
+import { preferences } from '../config/preferences.js';
 
 export async function mcp(term, env, { signal } = {}) {
   const cwd = workspaceRoot();
@@ -31,15 +33,17 @@ export async function mcp(term, env, { signal } = {}) {
   }
 
   term.line(term.paint('servers', 'bold'));
+  const grants = Grants.open({ root: cwd, env });
+  const prompt = new Prompt({ terminal: term });
   const { clients, failed, tools, alwaysAllow } = await connectServers({
-    env, cwd, signal,
+    env, cwd, signal, grants, timeoutMs: preferences(env).mcpConnectTimeoutMs,
+    approve: (request, options) => prompt.approveServer(request, options),
     onProgress: (m) => term.status(term.paint(`  ${m}...`, 'grey')),
   });
   term.clearStatus();
 
   // The same policy a session would build, so "asks first" here is what a
   // session will actually do, recorded answers included.
-  const grants = Grants.open({ root: cwd, env });
   const policy = new Policy({ mode: 'ask', allow: alwaysAllow, grants });
 
   try {

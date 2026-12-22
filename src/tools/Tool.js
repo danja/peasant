@@ -22,7 +22,9 @@ export class ToolError extends Error {
 //
 // `server` names the MCP server a tool came from, and is null for peasant's
 // own. The permission policy reads it to ask about a server as a whole.
-export function defineTool({ name, description, parameters, mutates, run, external = false, server = null }) {
+//
+// `localOnly` means its results may only be sent to a local provider.
+export function defineTool({ name, description, parameters, mutates, run, external = false, server = null, localOnly = false }) {
   if (!name || !/^[a-z][a-z0-9_]*$/.test(name)) {
     throw new Error(`tool name ${JSON.stringify(name)} must be lower snake case`);
   }
@@ -46,6 +48,7 @@ export function defineTool({ name, description, parameters, mutates, run, extern
     mutates,
     external,
     server,
+    localOnly,
 
     // What goes in the provider request. One place, so every provider gets the
     // same declaration.

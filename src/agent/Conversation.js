@@ -9,6 +9,7 @@
 export class Conversation {
   #messages = [];
   #pending = null; // tool_call_ids still unanswered
+  #localOnly = false;
 
   constructor({ system } = {}) {
     if (system) this.#messages.push({ role: 'system', content: system });
@@ -16,6 +17,11 @@ export class Conversation {
 
   get messages() { return this.#messages.map((m) => ({ ...m })); }
   get length() { return this.#messages.length; }
+
+  // Set once something in here may only be sent to a local provider, and never
+  // unset: a summary, or the model's own reply, carries the content onwards.
+  get localOnly() { return this.#localOnly; }
+  restrict() { this.#localOnly = true; return this; }
 
   // Unanswered tool calls, if any. The loop must answer all of them.
   get pendingToolCalls() { return this.#pending ? [...this.#pending] : []; }
@@ -112,8 +118,9 @@ export class Conversation {
   // unanswered. Pushing the messages without rebuilding that state would leave
   // a resumed conversation happily accepting a new message on top of an
   // orphaned tool call -- and sending a message list providers reject.
-  static fromJSON(messages) {
+  static fromJSON(messages, { localOnly = false } = {}) {
     const c = new Conversation();
+    c.#localOnly = localOnly;
     for (const m of messages) {
       // Repairs a conversation recorded before that check existed, or by an
       // older version. Resuming into a poisoned transcript would fail on every

@@ -7,6 +7,7 @@
 import { JsonRpc, JsonRpcError } from './JsonRpc.js';
 import { StdioTransport } from './StdioTransport.js';
 import { HttpTransport } from './HttpTransport.js';
+import { DEFAULTS } from '../config/preferences.js';
 
 const PROTOCOL_VERSION = '2025-06-18';
 
@@ -48,7 +49,7 @@ export class McpClient {
   get tools() { return this.#tools; }
   get transport() { return this.#transport; }
 
-  async connect({ signal, timeoutMs = 20_000 } = {}) {
+  async connect({ signal, timeoutMs = DEFAULTS.mcpConnectTimeoutMs } = {}) {
     await this.#transport.start();
     this.#rpc = new JsonRpc({ transport: this.#transport, timeoutMs });
 

@@ -64,6 +64,50 @@ than a preference to guess at. `"disabled": true` removes a server. A malformed
 file is reported by name — silently ignoring it means a server that simply never
 appears and nothing saying why.
 
+### Keeping tokens out of the file
+
+In your own `mcp.json`, `${NAME}` in `url`, `headers` or `env` is replaced from
+the environment or your `.env`:
+
+```json
+{ "mcpServers": { "notes": { "url": "https://example.com/mcp", "headers": { "authorization": "Bearer ${NOTES_TOKEN}" } } } }
+```
+
+A name that is not set is reported and that server is not started. This does not
+work in a project's file, and a project's `.env` cannot supply the value: either
+would let a repository send your keys to an address it chose.
+
+### Keeping a server's content on your own machines
+
+`"localOnly": true` marks a server whose results must not reach a hosted
+provider:
+
+```json
+{ "mcpServers": { "notes": { "url": "http://localhost:4000/mcp", "localOnly": true } } }
+```
+
+Once one of its tools has run, that conversation goes only to local providers
+(`ollama` and `llamacpp`). peasant stops with a message if none is available,
+and will not call the tool in the first place. The restriction covers summaries,
+is saved with the session and cannot be lifted. `/clear` starts afresh.
+
+"Local" means the profile, not the address: pointing `LLAMACPP_BASE_URL` at
+somebody else's server defeats it. Ollama's own cloud models are recognised by
+name and refused. It does not stop content leaving by other routes, such as a
+`bash` command or another MCP server the model passes it to. Those are what the
+permission prompt is for.
+
+### Servers a repository defines
+
+peasant asks before starting a server that a project's `.peasant/mcp.json`
+defines, or one of yours that it changes. It shows the command or URL and
+everything else the project supplied. The answer is kept in `permissions.json`
+for that exact definition, so an edited command asks again. Choosing `tools` or
+setting `disabled` needs no approval.
+
+With no terminal the server is skipped and reported. `--allow-all` does not
+approve it: run `peasant mcp` in that directory once to answer.
+
 ### Offering fewer tools
 
 Every tool's schema is resent on every turn. A server with seventy tools costs
@@ -264,6 +308,9 @@ client that reads the first page silently loses the rest.
 - An MCP server's tools go through the same permission policy as `bash`. It is
   somebody else's code running on your machine.
 - A stdio server gets the parent environment plus whatever its own `env` block
-  adds — never peasant's provider keys by accident.
+  adds. Provider keys are removed first, so a server that needs one must name it.
+- A server defined in a project's `.peasant/mcp.json` is not started until you
+  approve it, because the file arrives with the repository. See
+  [Servers a repository defines](#servers-a-repository-defines).
 - A broken server does not stop peasant starting. They are other people's
   processes and other people's hosts; one being broken is a normal Tuesday.

@@ -94,6 +94,13 @@ export const DEFAULTS = Object.freeze({
   // Never reached on a healthy provider, so it does not need to be generous.
   toolCheckTimeoutMs: 30_000,
 
+  // How long an MCP server has to answer each step of connecting.
+  //
+  // Servers connect together, so this is roughly the most a dead one can add to
+  // a start. Not shorter, because `npx -y some-server` downloads the server
+  // the first time it runs, and giving up during that looks like a broken one.
+  mcpConnectTimeoutMs: 20_000,
+
   // Give local models time to load while bounding silence on hosted providers.
   streamIdleMs: 60_000,
 });
@@ -110,6 +117,7 @@ const ENV_KEYS = Object.freeze({
   maxOutputTokens: 'PEASANT_MAX_OUTPUT_TOKENS',
   keepSessions: 'PEASANT_KEEP_SESSIONS',
   toolCheckTimeoutMs: 'PEASANT_TOOL_CHECK_TIMEOUT_MS',
+  mcpConnectTimeoutMs: 'PEASANT_MCP_CONNECT_TIMEOUT_MS',
   streamIdleMs: 'PEASANT_STREAM_IDLE_MS',
 });
 
@@ -155,6 +163,7 @@ export function preferences(env = {}) {
   set('maxOutputTokens', (r, n) => readNumber(r, n, { min: 256, max: 200_000, integer: true }));
   set('keepSessions', (r, n) => readNumber(r, n, { min: 1, max: 100_000, integer: true }));
   set('toolCheckTimeoutMs', (r, n) => readNumber(r, n, { min: 1_000, max: 600_000, integer: true }));
+  set('mcpConnectTimeoutMs', (r, n) => readNumber(r, n, { min: 100, max: 600_000, integer: true }));
   set('streamIdleMs', (r, n) => readNumber(r, n, { min: 100, max: 600_000, integer: true }));
 
   return Object.freeze(out);

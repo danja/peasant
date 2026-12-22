@@ -2,6 +2,8 @@
 
 - [`plan-starter.md`](plan-starter.md) — the original three-sentence brief
 - [`plan.md`](plan.md) — phases, what each delivers, and current status
+- [`improve.md`](improve.md): what to improve next and in what order, including
+  integration with DIM
 - [`architecture.md`](architecture.md) — the design
 - [`target-machine.md`](target-machine.md) — what the target hardware actually
   is, measured
