@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pelican on a Bike</title>
+<style>
+  body { margin:0; background:#87ceeb; display:flex; flex-direction:column; align-items:center; font-family:system-ui, sans-serif; }
+  h1 { color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.3); }
+  svg { background:linear-gradient(#aee7ff, #e8f8ff 70%, #d7f0d0 70%); border-radius:12px; box-shadow:0 6px 24px rgba(0,0,0,.25); }
+  .controls { margin:12px; color:#333; }
+  input[type=range] { width:220px; }
+</style>
+</head>
+<body>
+<h1>Pelican on a Bike</h1>
+
+<svg id="scene" width="800" height="500" viewBox="0 0 800 500">
+  <!-- ground -->
+  <rect x="0" y="430" width="800" height="70" fill="#9ccf7a"/>
+  <g id="roadDashes" stroke="#786c5a" stroke-width="6" stroke-linecap="round">
+    <line x1="40"  y1="452" x2="90"  y2="452"/>
+    <line x1="200" y1="452" x2="250" y2="452"/>
+    <line x1="360" y1="452" x2="410" y2="452"/>
+    <line x1="520" y1="452" x2="570" y2="452"/>
+    <line x1="680" y1="452" x2="730" y2="452"/>
+  </g>
+
+  <!-- ===== bicycle ===== -->
+  <g id="bike">
+    <!-- wheels -->
+    <g id="wheelRear" >
+      <circle cx="250" cy="380" r="72" fill="none" stroke="#222" stroke-width="8"/>
+      <g class="spokes" stroke="#555" stroke-width="3">
+        <line x1="250" y1="310" x2="250" y2="450"/>
+        <line x1="188" y1="345" x2="312" y2="415"/>
+        <line x1="188" y1="415" x2="312" y2="345"/>
+        <line x1="214" y1="322" x2="286" y2="438"/>
+        <line x1="286" y1="322" x2="214" y2="438"/>
+      </g>
+      <circle cx="250" cy="380" r="8" fill="#222"/>
+    </g>
+    <g id="wheelFront">
+      <circle cx="550" cy="380" r="72" fill="none" stroke="#222" stroke-width="8"/>
+      <g class="spokes" stroke="#555" stroke-width="3">
+        <line x1="550" y1="310" x2="550" y2="450"/>
+        <line x1="488" y1="345" x2="612" y2="415"/>
+        <line x1="488" y1="415" x2="612" y2="345"/>
+        <line x1="514" y1="322" x2="586" y2="438"/>
+        <line x1="586" y1="322" x2="514" y2="438"/>
+      </g>
+      <circle cx="550" cy="380" r="8" fill="#222"/>
+    </g>
+
+    <!-- frame -->
+    <g stroke="#c0392b" stroke-width="9" stroke-linecap="round" fill="none">
+      <line x1="250" y1="380" x2="400" y2="380"/>   <!-- chain stay -->
+      <line x1="250" y1="380" x2="330" y2="270"/>   <!-- seat tube -->
+      <line x1="330" y1="270" x2="400" y2="380"/>   <!-- seat stay -> BB -->
+      <line x1="330" y1="270" x2="520" y2="290"/>   <!-- top tube -->
+      <line x1="400" y1="380" x2="520" y2="290"/>   <!-- down tube -->
+      <line x1="520" y1="290" x2="550" y2="380"/>   <!-- fork -->
+    </g>
+
+    <!-- seat + handlebar -->
+    <rect x="308" y="258" width="46" height="12" rx="6" fill="#2c3e50"/>
+    <path d="M520 290 L530 250 L560 240" fill="none" stroke="#2c3e50" stroke-width="8" stroke-linecap="round"/>
+
+    <!-- chainring + crank + pedals -->
+    <circle cx="400" cy="380" r="26" fill="none" stroke="#444" stroke-width="4"/>
+    <g id="crank">
+      <line id="crankArm" x1="400" y1="380" x2="400" y2="352" stroke="#333" stroke-width="7" stroke-linecap="round"/>
+      <rect id="pedal1" x="385" y="346" width="30" height="8" rx="3" fill="#111"/>
+      <line id="crankArm2" x1="400" y1="380" x2="400" y2="408" stroke="#333" stroke-width="7" stroke-linecap="round"/>
+      <rect id="pedal2" x="385" y="404" width="30" height="8" rx="3" fill="#111"/>
+    </g>
+  </g>
+
+  <!-- ===== pelican ===== -->
+  <g id="pelican">
+    <!-- legs (drawn under body, updated by JS) -->
+    <path id="leg1" d="" fill="none" stroke="#e67e22" stroke-width="10" stroke-linecap="round"/>
+    <path id="leg2" d="" fill="none" stroke="#e67e22" stroke-width="10" stroke-linecap="round"/>
+
+    <!-- tail -->
+    <path d="M280 230 L235 205 L255 235 L230 235 Z" fill="#f4f1ea"/>
+    <!-- body -->
+    <ellipse cx="360" cy="235" rx="85" ry="58" fill="#fdfdfd" stroke="#d9d4c8" stroke-width="3"/>
+    <!-- wing -->
+    <path id="wing" d="M330 215 Q300 240 315 275 Q355 285 385 260 Q370 230 330 215" fill="#eee9df" stroke="#cfc9ba" stroke-width="3"/>
+    <!-- neck + head -->
+    <path d="M420 210 Q460 160 480 130" fill="none" stroke="#fdfdfd" stroke-width="26" stroke-linecap="round"/>
+    <circle cx="490" cy="120" r="30" fill="#fdfdfd" stroke="#d9d4c8" stroke-width="3"/>
+    <!-- beak -->
+    <path d="M505 112 L610 128 L505 138 Z" fill="#f5a623"/>
+    <path d="M505 128 L600 130 L505 136 Z" fill="#e58e10"/>
+    <!-- pouch -->
+    <path d="M505 132 Q545 165 575 140 Q540 150 505 132" fill="#f7b733"/>
+    <!-- eye -->
+    <circle cx="498" cy="112" r="5" fill="#222"/>
+    <!-- cap -->
+    <path d="M465 100 Q490 78 515 100 L510 92 Q490 70 470 92 Z" fill="#2c3e50"/>
+    <!-- wing-arm reaching to handlebar -->
+    <path id="wingArm" d="M400 220 Q480 230 545 245" fill="none" stroke="#eee9df" stroke-width="18" stroke-linecap="round"/>
+  </g>
+
+  <!-- motion lines -->
+  <g id="speedLines" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.8">
+    <line x1="660" y1="180" x2="720" y2="180"/>
+    <line x1="680" y1="210" x2="750" y2="210"/>
+    <line x1="660" y1="240" x2="710" y2="240"/>
+  </g>
+</svg>
+
+<div class="controls">
+  Speed: <input id="speed" type="range" min="0" max="3" step="0.1" value="1">
+  <button id="honk">Honk!</button>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const speedInput = $('speed');
+let angle = 0;          // crank angle (radians)
+let last = performance.now();
+
+function setRotate(el, cx, cy, deg) {
+  el.setAttribute('transform', `rotate(${deg} ${cx} ${cy})`);
+}
+
+function pedalPos(cx, cy, r, a) {
+  return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+}
+
+function drawLeg(id, hip, foot) {
+  // simple two-segment leg with a knee above the midpoint
+  const knee = [(hip[0] + foot[0]) / 2 - 12, (hip[1] + foot[1]) / 2 - 30];
+  $(id).setAttribute('d', `M${hip[0]} ${hip[1]} L${knee[0]} ${knee[1]} L${foot[0]} ${foot[1]}`);
+}
+
+function frame(now) {
+  const dt = (now - last) / 1000;
+  last = now;
+  const speed = parseFloat(speedInput.value);
+  angle += dt * speed * 4;                 // crank revolutions
+  const wheelDeg = (angle * 180 / Math.PI) * 2.5;  // wheels spin faster than crank
+
+  setRotate($('wheelRear').querySelector('.spokes'), 250, 380, wheelDeg);
+  setRotate($('wheelFront').querySelector('.spokes'), 550, 380, wheelDeg);
+  setRotate($('crank'), 400, 380, angle * 180 / Math.PI);
+
+  // pedals in world space
+  const r = 28;
+  const [p1x, p1y] = pedalPos(400, 380, r, angle);
+  const [p2x, p2y] = pedalPos(400, 380, r, angle + Math.PI);
+  $('pedal1').setAttribute('x', p1x - 15); $('pedal1').setAttribute('y', p1y - 4);
+  $('pedal2').setAttribute('x', p2x - 15); $('pedal2').setAttribute('y', p2y - 4);
+
+  // pelican legs from hips to pedals
+  drawLeg('leg1', [350, 275], [p1x, p1y]);
+  drawLeg('leg2', [375, 275], [p2x, p2y]);
+
+  // gentle bob + speed-line flicker
+  const bob = Math.sin(now / 180) * 3 * (0.5 + speed);
+  $('pelican').setAttribute('transform', `translate(0 ${bob})`);
+  $('speedLines').setAttribute('opacity', speed > 0 ? 0.4 + 0.5 * Math.abs(Math.sin(now / 120)) : 0);
+
+  // road scrolls backwards
+  const dashes = $('roadDashes').children;
+  for (const d of dashes) {
+    let x1 = parseFloat(d.getAttribute('x1')) - speed * 300 * dt;
+    let x2 = parseFloat(d.getAttribute('x2')) - speed * 300 * dt;
+    if (x2 < 0) { const w = x2 - x1; x1 = 800 + (x2 < 0 ? 0 : 0); x2 = x1 + (x2 - x1); x1 = 800; }
+    d.setAttribute('x1', x1); d.setAttribute('x2', x2);
+  }
+
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+$('honk').addEventListener('click', () => {
+  const pelican = $('pelican');
+  pelican.animate(
+    [{transform:'translate(0,0)'}, {transform:'translate(0,-12px)'}, {transform:'translate(0,0)'}],
+    {duration: 350, iterations: 2}
+  );
+  // little speech: swap beak fill briefly
+  const beak = pelican.querySelector('path');
+  beak.style.fill = '#ff5555';
+  setTimeout(() => beak.style.fill = '', 400);
+});
+</script>
+</body>
+</html>
