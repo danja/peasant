@@ -8,6 +8,35 @@ servers is the last one worth taking on trust.
 Only **tools** are implemented. Resources and prompts are absent rather than
 half-present, so nothing pretends to support them.
 
+## Using Peasant as a subagent
+
+Peasant can also serve a `delegate` tool over stdio. Register one workspace
+with Codex using the full path to the Peasant executable and repository.
+
+```sh
+codex mcp add peasant -- /absolute/path/to/peasant mcp-server /absolute/path/to/repo
+codex mcp list
+```
+
+In the next Codex session, ask it to use Peasant to investigate a specific
+question, such as “Use Peasant to trace where provider errors are classified.”
+Set `tool_timeout_sec = 130` in Codex's `[mcp_servers.peasant]` config if its
+timeout is shorter than Peasant's two-minute task deadline. [Codex configuration reference](https://developers.openai.com/codex/config-reference)
+
+`delegate` takes one argument, `task`, and starts a fresh conversation.
+The structured result includes `status`, `exit_code`, and `session` when a
+transcript was started. On success it also includes `answer`. Peasant accepts
+one task at a time per server process. If the caller cancels an active
+request or closes the connection, Peasant aborts the task.
+
+The workspace is fixed at startup. It defaults to the server's working
+directory if you omit the path. Peasant reads its usual provider configuration
+for that workspace and uses the configured provider's quota. The agent can
+read and search workspace files. Shell commands, file edits, and downstream
+MCP tools are unavailable in delegated tasks. Peasant still writes its normal
+session transcript, and a hosted provider receives the task and any retrieved
+content needed for the answer.
+
 ## Configuring
 
 Two files, layered exactly like `.env` and for the same reason — a server you

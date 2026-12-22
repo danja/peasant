@@ -17,6 +17,7 @@ import { session } from '../src/cli/session.js';
 import { providers, models, doctor } from '../src/cli/info.js';
 import { sessions } from '../src/cli/sessions.js';
 import { mcp } from '../src/cli/mcp.js';
+import { mcpServer } from '../src/cli/mcp-server.js';
 
 const PKG = JSON.parse(fs.readFileSync(
   path.resolve(fileURLToPath(import.meta.url), '../../package.json'), 'utf8',
@@ -28,6 +29,7 @@ const USAGE = `peasant ${PKG.version} -- ${PKG.description}
   peasant --resume [id]    continue the last session in this directory, or one by id
   peasant sessions         list kept sessions
   peasant mcp              list configured MCP servers and the tools they offer
+  peasant mcp-server [dir] serve the read-only delegate tool over MCP stdio
   peasant ask <prompt>     ask a question, streamed -- no tools, no file access
   peasant run <task|->     work on a task, or read it from piped stdin with -
   peasant providers        show which providers are configured and what they report
@@ -59,6 +61,14 @@ async function main(argv) {
   if (argv.includes('--help') || argv.includes('-h')) { term.line(USAGE); return 0; }
 
   assertRunnable();
+
+  if (argv[0] === 'mcp-server') {
+    if (argv.length > 2 || argv[1]?.startsWith('-')) {
+      term.error('usage: peasant mcp-server [workspace]');
+      return 64;
+    }
+    if (argv[1]) process.chdir(argv[1]);
+  }
 
   const env = load();
   // Named rather than fatal: usually somebody else's project .env, in a dialect
@@ -140,6 +150,7 @@ async function main(argv) {
       case 'models': return await models(term, env, { signal });
       case 'sessions': return await sessions(term, env);
       case 'mcp': return await mcp(term, env, { signal });
+      case 'mcp-server': return await mcpServer(term, env, { signal, version: PKG.version });
       case 'doctor': return await doctor(term, env, PKG, { signal, toolCheck: !noToolCheck });
       default:
         term.error(`unknown command ${JSON.stringify(command)}\n\n${USAGE}`);

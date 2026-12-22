@@ -98,6 +98,7 @@ peasant ask <prompt>     one question, streamed — no tools, no file access
 peasant run <task|->     one task, with tools, or read the task from piped stdin
 peasant sessions         list kept sessions
 peasant mcp              configured MCP servers and the tools they offer
+peasant mcp-server [dir] serve Peasant as a read-only subagent over MCP stdio
 peasant providers        which providers are configured, and their budgets
 peasant models           the chat models each provider offers
 peasant doctor           runtime, search engine, configuration, cost per turn
@@ -243,6 +244,10 @@ $ARGUMENTS
 ```
 
 ## MCP
+
+Run `peasant mcp-server /absolute/path/to/repo` to let Codex or another MCP
+client delegate read-only repository tasks to Peasant. The caller receives the
+answer and a saved Peasant session ID. See [subagent setup](docs/mcp.md#using-peasant-as-a-subagent).
 
 Both transports: **stdio** for a local server and **Streamable HTTP** for a
 remote one. About 400 lines, no dependency. Configure in
