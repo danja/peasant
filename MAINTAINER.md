@@ -7,14 +7,14 @@ changes the other.
 
 Kept current at the end of any session that changes it.
 
-## Connecting peasant to DIM
+## This machine
 
-- [ ] In DIM's `.env`, make the peasant account a reader for now
-      (`peasant:reader` in `DIM_ACCOUNTS`), and restart DIM.
-- [ ] Put that account's token in `~/.config/peasant/.env` as
-      `DIM_TOKEN_PEASANT`, and the block from
-      [`docs/improve.md`](docs/improve.md) 2.1 in `~/.config/peasant/mcp.json`.
-      Then run `peasant mcp`: it should list DIM with 2 of 5 tools offered.
+- [x] ~~Connect peasant to DIM~~: done 2026-12-22, 2 of 5 tools offered.
+- [ ] Run `chmod 600 ~/.config/peasant/.env ~/.config/peasant/mcp.json`. Other
+      accounts on the machine can read them, and `.env` holds tokens.
+- [x] ~~Rebuild DIM and link its projects to repositories~~: done 2026-12-22.
+      `/todo` finds a project only by its Repository field, so set that on any
+      new one.
 - [ ] Install `rg` on the development machine. Without it `npm test` has one
       failure and skips the search parity checks.
 

@@ -2,6 +2,20 @@
 
 Newest first. What happened, the root cause, and what now prevents it.
 
+## 2026-12-22: the user's own server refused in one directory
+
+**What happened.** In the DIM repository peasant dropped the user's DIM server,
+so `/todo` had no tool to call. DIM's own `.env` holds the same token.
+
+**Root cause.** The rule that a project's `.env` may not supply values to the
+user's servers asked where a value was last set, not whether the project had
+changed it. A check in that directory had passed because the test script exported
+the token, which made the environment its source.
+
+**Prevention.** A repeated value no longer counts as supplied, with a test in
+`tests/unit/mcp-trust.test.js` for both the same value and a different one. Live
+checks now run peasant with the user's real configuration.
+
 ## 2026-12-22: four settings that did nothing
 
 **What happened.** `PEASANT_MAX_TOOL_RESULT`, `PEASANT_KEEP_RECENT`,

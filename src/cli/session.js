@@ -18,6 +18,7 @@ import { engineName } from '../tools/search/index.js';
 import { specs } from '../tools/registry.js';
 import { closeServers } from '../mcp/connect.js';
 import { loadCommands, expand } from './commands.js';
+import { repositoryOf } from './repository.js';
 import { Store } from '../session/Store.js';
 import { loadContext, renderContext } from '../agent/context-files.js';
 
@@ -115,7 +116,12 @@ export async function session(term, env, { allowAll, resume = null }) {
       // exactly the same path as anything typed.
       const found = custom.get(command.slice(1).toLowerCase());
       if (found) {
-        line = expand(found, words.join(' '));
+        try {
+          line = expand(found, words.join(' '), { repository: () => repositoryOf(ctx.root) });
+        } catch (e) {
+          term.line(term.paint(`  ${command}: ${e.message}`, 'yellow'));
+          return true;
+        }
       } else {
       switch (command) {
         case '/exit':

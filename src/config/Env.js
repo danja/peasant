@@ -166,10 +166,13 @@ export function load({ files = null, env = process.env, cwd = process.cwd(), hom
       // An empty value still registers the key when nothing has set it, so
       // "no account yet" stays distinguishable from "the name is misspelt".
       if (v === '' && (merged[k] ?? '') !== '') continue;
+      // Nor does repeating a value supply it. The project may be the very server
+      // a token is for, with the same token in its own .env.
+      if (v === merged[k]) continue;
       if (file === project && v !== '' && refusedFromProject(k, v, merged[k])) {
         // example.env lists every address, so a copy of it changes nothing and
         // is not worth a line each.
-        if (v !== merged[k] && v !== BASE_URLS.get(k)) problems.push(`${file}: ${k} is ignored in a project's .env; set it in the environment`);
+        if (v !== BASE_URLS.get(k)) problems.push(`${file}: ${k} is ignored in a project's .env; set it in the environment`);
         continue;
       }
       merged[k] = v;

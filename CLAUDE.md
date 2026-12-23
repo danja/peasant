@@ -86,7 +86,8 @@ zero-dependency and no-native rules still matter, because they are what stop a
   (the one list of escape codes), `Repl.js`, `Render.js`, `Diff.js`
 - `src/cli/` — one file per command, plus `EventPrinter.js` (agent events to
   terminal), `context.js` (assembling providers, policy and workspace),
-  `agent.js` and `commands.js` (custom slash commands from files).
+  `agent.js`, `commands.js` (custom slash commands from files) and
+  `repository.js` (the workspace's git remote, read without running git).
   `bin/peasant.js` is dispatch only.
 - `src/mcp/` — `JsonRpc.js`, `StdioTransport.js`, `HttpTransport.js`,
   `Client.js`, `adapt.js` (server tools become peasant tools), `config.js`,

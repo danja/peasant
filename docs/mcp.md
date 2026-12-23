@@ -131,6 +131,34 @@ global server without repeating its command, URL or token:
 `peasant mcp` lists what loaded, what each server offers, and which tools will
 ask before running.
 
+## Worked example: DIM
+
+[DIM](https://github.com/danja/dim) is a personal information manager. Give
+peasant an account of its own with the `reader` role, put that token in
+`~/.config/peasant/.env`, and add this to `~/.config/peasant/mcp.json`:
+
+```json
+{ "mcpServers": {
+    "dim": {
+      "url": "http://localhost:4110/mcp",
+      "headers": { "authorization": "Bearer ${DIM_TOKEN_PEASANT}" },
+      "tools": ["dim_search", "dim_get"],
+      "localOnly": true
+    }
+} }
+```
+
+Its two tools cost 341 tokens a turn, measured. Copy
+`examples/commands/recall.md` to `~/.config/peasant/commands/` for a `/recall`
+command that searches DIM and answers with links.
+
+`todo.md`, in the same place, gives `/todo`: the open tasks of the DIM project
+whose Repository field is this repository's remote. DIM does not match on names,
+so a project without that field is not found, and `/todo` says so.
+
+Measured on four real projects of 16 to 36 open tasks: every task listed, in
+order, for 5,197 to 9,536 tokens.
+
 ## Worked example: codebase-memory-mcp
 
 This machine already runs `codebase-memory-mcp` under Claude Code. Translating

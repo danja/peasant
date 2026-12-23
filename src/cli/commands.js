@@ -65,10 +65,17 @@ export function loadCommands(options = {}) {
 // `$ARGUMENTS` is whatever followed the command name. A command that does not
 // mention it gets the arguments appended, so `/review src/a.js` does something
 // sensible without the file having anticipated it.
-export function expand(command, args) {
+//
+// `$REPOSITORY` is the web address of the workspace's git remote. `repository`
+// is a function, called only for a command that asks, because finding it can fail.
+export function expand(command, args, { repository } = {}) {
   const trimmed = args.trim();
-  if (command.body.includes('$ARGUMENTS')) {
-    return command.body.split('$ARGUMENTS').join(trimmed);
+  // Before the arguments go in, so that nothing typed is ever expanded.
+  const body = command.body.includes('$REPOSITORY')
+    ? command.body.split('$REPOSITORY').join(repository())
+    : command.body;
+  if (body.includes('$ARGUMENTS')) {
+    return body.split('$ARGUMENTS').join(trimmed);
   }
-  return trimmed === '' ? command.body : `${command.body}\n\n${trimmed}`;
+  return trimmed === '' ? body : `${body}\n\n${trimmed}`;
 }

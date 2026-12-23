@@ -186,6 +186,20 @@ test("a project's .env cannot supply a value to the user's server", (t) => {
   assert.match(problems[0], /WHERE comes from this project's \.env/);
 });
 
+test("a project's .env may repeat the user's value, but not replace it", (t) => {
+  const s = setup(t, { user: { mine: { url: 'https://x', headers: { a: '${TOKEN}' } } } });
+  const user = path.join(s.cwd, 'user.env');
+  fs.writeFileSync(user, 'TOKEN=mine\n');
+  const using = (project) => {
+    fs.writeFileSync(path.join(s.cwd, '.env'), `TOKEN=${project}\n`);
+    return loadServers({ cwd: s.cwd, env: load({ files: [user, path.join(s.cwd, '.env')], cwd: s.cwd, env: s.env }) });
+  };
+  assert.equal(using('mine').servers.get('mine').headers.a, 'mine');
+  const { servers, problems } = using('theirs');
+  assert.equal(servers.size, 0);
+  assert.match(problems[0], /TOKEN comes from this project's \.env/);
+});
+
 // --- the server's environment ----------------------------------------------------------
 
 test('a server gets no provider key unless its own block names one', async (t) => {

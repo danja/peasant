@@ -39,6 +39,19 @@
       "disabled": true
     },
 
+    "_dim_example": {
+      "_comment": [
+        "A personal information manager, offering two of its five tools.",
+        "localOnly keeps what it returns away from hosted providers, and",
+        "${NAME} is read from the environment or your .env. See docs/mcp.md."
+      ],
+      "url": "http://localhost:4110/mcp",
+      "headers": { "authorization": "Bearer ${DIM_TOKEN_PEASANT}" },
+      "tools": ["dim_search", "dim_get"],
+      "localOnly": true,
+      "disabled": true
+    },
+
     "_http_example": {
       "_comment": [
         "A remote server over Streamable HTTP. https is required unless the",

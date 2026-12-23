@@ -243,6 +243,10 @@ Look at the staged diff. Comment only on correctness and naming.
 $ARGUMENTS
 ```
 
+`$REPOSITORY` is replaced by the web address of the project's git remote, without
+any user name or token in it. If there is none, the command says so and does not
+run. `examples/commands/` has two that use [DIM](docs/mcp.md#worked-example-dim).
+
 ## MCP
 
 Run `peasant mcp-server /absolute/path/to/repo` to let Codex or another MCP

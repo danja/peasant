@@ -101,9 +101,9 @@ peasant refuses plain http to anything but loopback, and that should stay.
 DIM marks its four reading tools `readOnlyHint: true`, so they run without
 prompting and need no `alwaysAllow`.
 
-- [ ] Run one real session: search DIM, read a result, use it in an edit.
-      Record tokens and turns in `docs/entries/`.
-- [ ] Add DIM as a worked example in `docs/mcp.md` and `example.mcp.json`.
+- [x] Run one real session: search DIM, read a result, use it in an edit. See
+      `docs/entries/2026-12-22_claude_dim-first-sessions.md`.
+- [x] Add DIM as a worked example in `docs/mcp.md` and `example.mcp.json`.
 
 ### 2.2 DIM's content stays on your own machines (built 2026-12-22)
 
@@ -128,10 +128,9 @@ nothing until used.
 | `/prior <problem>` | Look for earlier notes or decisions before proposing a design |
 | `/todo` | List open DIM tasks for this repository |
 
-- [ ] Write them, try each on the weakest model in the rotation, and keep the
-      ones that work.
-- [ ] Ship them as examples. `package.json`'s `files` must include their
-      directory.
+- [x] `/recall`, tried on the local model and shipped in `examples/commands/`.
+- [x] `/todo`, shipped the same way. `$REPOSITORY` in a command file is new.
+- [ ] `/prior`.
 
 ### 2.4 DIM in read-only runs
 
@@ -159,19 +158,27 @@ weakest local model, within a recorded token cost.
 
 These changes belong in the DIM repository and help every small client.
 
-- [ ] **Compact text answers.** Offer `format: "text"` on `dim_search` and
-      `dim_context`: label, link and passage per item, without IRIs, scores,
-      edges or settings. Aim for five search results in under 1,500 characters.
-- [ ] **A size limit per call.** Accept `maxChars` on every reading tool, and cut
-      between items. peasant's own truncation cuts through the middle of JSON.
-- [ ] **Find a project by repository.** Add a `repository` filter to
-      `/farelo/projects.json`, returning one project with its open tasks. The
-      full list also includes every scanned clone and its TODO items, far more
-      than peasant can hold. Match on the remote URL, because clone paths differ
-      between machines.
-- [ ] **Narrow write tools**, described in phase 4.
-- [ ] **Correct the server instructions.** They tell every caller "You act as
-      the owner", which is untrue for an `editor` or `reader`.
+- [x] **Compact text answers** (2026-12-22). `format: "text"` on `dim_search`
+      and `dim_context` gives label, link and passage. Five search results came
+      to 441 to 828 characters, against 2,059 to 2,442 as JSON.
+- [x] **A smaller default for search** (2026-12-22). 10 results, not 30.
+- [x] **A size limit per call** (2026-12-22). `maxChars` on every reading tool.
+      Search drops whole results; pages stop at a heading, paragraph or line and
+      say how much was cut.
+- [x] **Read on from a cut** (2026-12-22). A cut page ends with the `from`
+      number that continues it.
+- [x] **Archive pages as Markdown** (2026-12-22). `dim_get` was returning them as
+      JSON, whose escaped line breaks hid every heading and paragraph from the
+      cut.
+- [x] **Find a project by repository** (2026-12-22).
+      `/farelo/projects?repository=<url>` gives one project with its open tasks.
+      It matches the remote URL, because clone paths differ between machines, and
+      never the title. The full list was 42,922 characters.
+- [x] **Narrow write tools** (2026-12-22), described in phase 4.
+- [x] **Correct the server instructions** (2026-12-22). Each account is told its
+      own name and role.
+- [x] **Shorter descriptions** (2026-12-22). DIM's two reading tools cost 341
+      tokens a turn, down from 407.
 
 Both sides must agree on tool names and shapes, and neither repository would
 notice the other changing.
@@ -194,7 +201,9 @@ smaller tools in DIM:
 | `dim_move_task` | Change a task's status | `POST /farelo/task/{id}/move` |
 | `dim_save_note` | Create or update a wiki page, with its conflict check | `POST /wiki/page/{slug}` |
 
-- [ ] Build these in DIM. Leave `dim_write` out of peasant's `tools` list.
+- [x] Build these in DIM (2026-12-22). Leave `dim_write` out of peasant's `tools`
+      list. Offering all three as well takes DIM to 792 tokens a turn.
+- [ ] Make peasant's account an `editor`, which is Danny's to do.
 - [ ] Add `/task <text>`, and `/note` to save a finding from the session.
 - [ ] Show the complete text in the permission prompt before it is sent.
 - [ ] Test the round trip: write, then read it back.
@@ -255,5 +264,5 @@ Made by Danny on 2026-12-22:
 
 ## Where to start
 
-Connect DIM with search and get only (2.1), which needs the account token from
-Danny. H1 can proceed in parallel.
+DIM is connected, and `/recall` and `/todo` work. H1 is next: everything still to
+be claimed about DIM's usefulness depends on it.
