@@ -40,9 +40,10 @@ async function runTask(term, ctx, env, task, { readOnly, signal, event }) {
   event?.('run.session', { session: record.id });
 
   let outcome;
+  let final = conversation;
   try {
     outcome = await runTurn(term, loop, conversation, {
-      signal, router: ctx.router,
+      signal, router: ctx.router, adopt: (shorter) => { final = shorter; },
       onEvent: event && ((ev) => {
         if (ev.type === 'turn') event('turn', { number: ev.n });
         if (ev.type === 'provider') event('provider', { name: ev.name });
@@ -52,7 +53,6 @@ async function runTask(term, ctx, env, task, { readOnly, signal, event }) {
     });
   } finally {
     // Whatever happened, including an interrupt, what was reached is kept.
-    const final = outcome?.conversation ?? conversation;
     record.restrict(final);
     record.reset(final.messages, { reason: 'final' });
   }
@@ -60,6 +60,7 @@ async function runTask(term, ctx, env, task, { readOnly, signal, event }) {
   if (outcome.done?.reason === 'finished') {
     return { status: 'done', exit_code: 0, answer: outcome.done.result.content };
   }
+  if (outcome.done?.reason === 'cut off') return { status: 'cut_off', exit_code: 2 };
   return outcome.done?.reason === 'turn limit'
     ? { status: 'turn_limit', exit_code: 2 }
     : { status: 'empty_reply', exit_code: 1 };

@@ -295,3 +295,31 @@ test('an empty string is kept where no default is declared', async (t) => {
   await run('edit', { path: 'a.js', old: 'remove me\n', new: '' }, ctx);
   assert.equal(fs.readFileSync(path.join(root, 'a.js'), 'utf8'), 'keep\n');
 });
+
+test('a long read stops at a whole line and says where to go on', async (t) => {
+  // The cap used to take the middle out, and the note then sent the model past
+  // lines it had never been shown.
+  const { ctx, root } = workspace(t);
+  const lines = Array.from({ length: 300 }, (_, i) => `line ${i + 1} ${'x'.repeat(40)}`);
+  fs.writeFileSync(path.join(root, 'long.txt'), `${lines.join('\n')}\n`);
+
+  const seen = [];
+  let offset = 1;
+  for (let i = 0; i < 50 && offset !== null; i++) {
+    const out = await byName('read').invoke({ path: 'long.txt', offset }, { ...ctx, maxChars: 2000 });
+    assert.ok(out.length <= 2000, `${out.length} characters`);
+    assert.doesNotMatch(out, /characters omitted/);
+    seen.push(...out.split('\n').filter((l) => /^\s*\d+\t/.test(l)).map((l) => l.split('\t')[1]));
+    offset = Number(/read again with offset (\d+)/.exec(out)?.[1] ?? 0) || null;
+  }
+  assert.deepEqual(seen, lines, 'following the notes shows every line exactly once');
+});
+
+test('one line longer than the cap does not stop a read', async (t) => {
+  const { ctx, root } = workspace(t);
+  fs.writeFileSync(path.join(root, 'min.js'), `${'y'.repeat(9000)}\nlast\n`);
+  const out = await byName('read').invoke({ path: 'min.js' }, { ...ctx, maxChars: 1000 });
+  assert.ok(out.length <= 1000);
+  assert.match(out, /line cut: 9000 characters/);
+  assert.match(out, /read again with offset 2/);
+});

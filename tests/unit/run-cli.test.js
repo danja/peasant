@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -69,6 +69,35 @@ test('run --json reports a completed turn limit with exit 2', async (t) => {
   assert.deepEqual(events[0], { type: 'run.started', schema: 1 });
   assert.ok(events.some((event) => event.type === 'tool.completed' && event.name === 'ls'));
   assert.deepEqual(events.at(-1), { type: 'run.completed', status: 'turn_limit', exit_code: 2 });
+});
+
+test('run reports a reply that ran out of room with exit 2', async (t) => {
+  const { provider, invoke } = await setup(t);
+  provider.respond({ chunks: [{ choices: [{ index: 0, delta: { content: 'half an' }, finish_reason: 'length' }] }] });
+  const result = await invoke(['run', '--read-only', '--json', 'explain']);
+  assert.equal(result.code, 2, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout.trim().split('\n').at(-1)),
+    { type: 'run.completed', status: 'cut_off', exit_code: 2 });
+});
+
+test('a run that fails after compacting saves the steps taken since', async (t) => {
+  const { provider, invoke, home } = await setup(t);
+  await writeFile(path.join(home, '..', 'a.txt'), 'some words on a line\n'.repeat(300));
+  const call = (id) => ({ chunks: [{ choices: [{
+    index: 0,
+    delta: { tool_calls: [{ index: 0, id, function: { name: 'read', arguments: '{"path":"a.txt"}' } }] },
+    finish_reason: 'tool_calls',
+  }] }] });
+  for (const id of ['one', 'two', 'three', 'later']) provider.respond(call(id));
+  provider.respond({ status: 400, json: { error: { message: 'boom' } } });
+
+  const result = await invoke(['run', '--read-only', 'look'], { env: { OLLAMA_CONTEXT_LENGTH: '6000' } });
+  assert.notEqual(result.code, 0);
+  assert.match(result.stdout + result.stderr, /compacted/, 'the premise');
+  const dir = path.join(home, 'sessions');
+  const [file] = await readdir(dir);
+  const last = (await readFile(path.join(dir, file), 'utf8')).trim().split('\n').at(-1);
+  assert.match(last, /"tool_call_id":"later"/);
 });
 
 test('run returns exit 1 after two empty replies', async (t) => {

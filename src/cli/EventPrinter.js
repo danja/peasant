@@ -103,6 +103,10 @@ export class EventPrinter {
         this.#render.flush();
         term.clearStatus();
         term.endLine();
+        if (ev.reason === 'cut off') {
+          term.line(term.paint(
+            '  the reply ran out of room and is incomplete. Ask it to continue, or /compact first', 'yellow'));
+        }
         break;
 
       default:

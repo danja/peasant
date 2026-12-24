@@ -94,6 +94,11 @@ export const GENERIC = {
   // off a genuine mistake of ours and burn every provider's quota repeating it.
   unavailableWhen: [],
 
+  // The same idea for a 400 that means "this is too long for my window". Without
+  // it peasant takes the refusal for its own malformed request and gives up,
+  // where compacting and asking again would work.
+  tooLargeWhen: [],
+
   // Rate-limit header names. Every one is optional: a provider that publishes
   // nothing leaves the limiter to infer from 429s alone.
   rateLimit: {

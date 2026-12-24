@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Conversation } from '../../src/agent/Conversation.js';
+import { runTurn } from '../../src/cli/agent.js';
 import { Loop } from '../../src/agent/Loop.js';
 import { Policy, DECISION } from '../../src/permission/Policy.js';
 import { describe as describeCall, preview } from '../../src/permission/Prompt.js';
@@ -239,7 +240,7 @@ function textChunk(text) {
   return { choices: [{ index: 0, delta: { content: text }, finish_reason: 'stop' }] };
 }
 
-async function harness(t, { policy = new Policy({ mode: 'allow' }), files = {}, maxTurns, withBudget = false } = {}) {
+async function harness(t, { policy = new Policy({ mode: 'allow' }), files = {}, maxTurns, withBudget = false, provider = profile } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'peasant-loop-')));
   for (const [name, content] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
@@ -249,7 +250,7 @@ async function harness(t, { policy = new Policy({ mode: 'allow' }), files = {}, 
   t.after(() => { fake.stop(); fs.rmSync(root, { recursive: true, force: true }); });
 
   const client = new ProviderClient({
-    profile, name: 'fake', key: 'k', baseUrl: fake.baseUrl, model: 'm', extraHeaders: {}, extraBody: {},
+    profile: provider, name: 'fake', key: 'k', baseUrl: fake.baseUrl, model: 'm', extraHeaders: {}, extraBody: {},
   });
   const prompt = { ask: async () => ({ decision: DECISION.deny, reason: 'no terminal' }) };
   const router = new Router([client], { sleep: async () => {} });
@@ -269,6 +270,8 @@ async function harness(t, { policy = new Policy({ mode: 'allow' }), files = {}, 
   });
   return { fake, loop, root, prompt, client, estimator };
 }
+
+const quietTerminal = () => new Terminal({ out: { write() {} }, err: { write() {} }, colour: false, env: {} });
 
 async function drain(loop, conversation) {
   const events = [];
@@ -537,4 +540,104 @@ test('stops at the turn limit rather than looping forever', async (t) => {
   assert.equal(events.at(-1).type, 'done');
   assert.equal(events.at(-1).reason, 'turn limit');
   assert.equal(events.at(-1).turns, 3);
+});
+
+// --- running out of window --------------------------------------------------
+
+const cutOff = (delta) => ({ choices: [{ index: 0, delta, finish_reason: 'length' }] });
+
+test('a reply that ran out of room is not reported as finished', async (t) => {
+  const { fake, loop } = await harness(t);
+  fake.respond({ sse: frameChunks([cutOff({ content: 'The fix is to' })]) });
+  const events = await drain(loop, new Conversation().user('fix it'));
+  assert.equal(events.at(-1).reason, 'cut off');
+  assert.equal(events.at(-1).conversation.messages.at(-1).content, 'The fix is to', 'what there was is kept');
+});
+
+test('a tool call that ran out of room asks for smaller steps, not the same again', async (t) => {
+  const { fake, loop, root } = await harness(t);
+  fake.respond({ sse: frameChunks([cutOff({ tool_calls: [{
+    index: 0, id: 'c1', type: 'function', function: { name: 'write', arguments: '{"path":"a.js","content":"const a' },
+  }] })]) });
+  fake.respond({ sse: frameChunks([textChunk('ok')]) });
+  const events = await drain(loop, new Conversation().user('write it'));
+  const result = events.find((e) => e.type === 'tool-result');
+  assert.equal(result.ok, false);
+  assert.match(result.content, /smaller steps/);
+  assert.equal(fs.existsSync(path.join(root, 'a.js')), false);
+});
+
+test('a placeholder copied from a shortened call is never written to disk', async (t) => {
+  const { fake, loop, root } = await harness(t);
+  fake.respond({ sse: frameChunks([toolCallChunk('c1', 'write', {
+    path: 'a.js', content: 'import x [9000 characters elided by compaction]',
+  })]) });
+  fake.respond({ sse: frameChunks([textChunk('ok')]) });
+  const events = await drain(loop, new Conversation().user('write it'));
+  assert.match(events.find((e) => e.type === 'tool-result').content, /placeholder/);
+  assert.equal(fs.existsSync(path.join(root, 'a.js')), false);
+});
+
+const OVERFLOW = { status: 400, json: { error: { message: 'request exceeds the context window: prompt (9 tokens)' } } };
+const withOverflow = defineProfile({ ...profile, tooLargeWhen: [/exceeds the context/i] });
+
+function filled() {
+  const c = new Conversation({ system: 's' }).user('the task');
+  for (let i = 0; i < 10; i++) {
+    c.assistant({ toolCalls: [{ id: `c${i}`, name: 'read', arguments: '{}' }] });
+    c.toolResult(`c${i}`, `f${i}.js\n${'const a = 1;\n'.repeat(200)}`);
+  }
+  return c;
+}
+
+test('a refusal for size compacts and asks again', async (t) => {
+  // Nothing published a window, so nothing could have compacted beforehand.
+  const { fake, loop } = await harness(t, { withBudget: true, provider: withOverflow });
+  fake.respond(OVERFLOW);
+  fake.respond({ sse: frameChunks([textChunk('done')]) });
+  const events = await drain(loop, filled());
+  const compacted = events.find((e) => e.type === 'compacted');
+  assert.ok(compacted.after < compacted.before);
+  assert.equal(events.at(-1).reason, 'finished');
+  assert.ok(fake.lastRequest.body.messages.some((m) => m.content === 'the task'));
+});
+
+test('a second refusal for size is reported rather than retried for ever', async (t) => {
+  const { fake, loop } = await harness(t, { withBudget: true, provider: withOverflow });
+  fake.respond(OVERFLOW);
+  fake.respond(OVERFLOW);
+  await assert.rejects(drain(loop, filled()), /exceeds the context window/);
+  assert.equal(fake.requests.length, 2);
+});
+
+test('any other 400 is still our own mistake and is not retried', async (t) => {
+  const { fake, loop } = await harness(t, { withBudget: true, provider: withOverflow });
+  fake.respond({ status: 400, json: { error: { message: 'unknown field' } } });
+  await assert.rejects(drain(loop, filled()), /unknown field/);
+  assert.equal(fake.requests.length, 1);
+});
+
+test('an interrupt after compaction keeps the steps taken since', async (t) => {
+  // The compacted conversation is a new object. Callers used to learn of it only
+  // from the return value, and an interrupt or an error means there is none.
+  const { fake, loop } = await harness(t, { withBudget: true, provider: withOverflow, files: { 'new.txt': 'x' } });
+  fake.respond(OVERFLOW);
+  fake.respond({ sse: frameChunks([toolCallChunk('later', 'read', { path: 'new.txt' })]) });
+  fake.respond({ status: 400, json: { error: { message: 'boom' } } });
+
+  let kept = null;
+  await assert.rejects(runTurn(quietTerminal(), loop, filled(), {
+    router: { retired: new Map() }, adopt: (c) => { kept = c; },
+  }), /boom/);
+  assert.ok(kept, 'the caller was given the new conversation');
+  assert.ok(kept.messages.some((m) => m.tool_call_id === 'later'), 'with the step taken after compaction');
+  assert.deepEqual(kept.pendingToolCalls, []);
+});
+
+test('calls left open by an interrupt are closed on the conversation in use', async () => {
+  const first = new Conversation().user('a');
+  const second = new Conversation().user('a').assistant({ toolCalls: [{ id: 'c1', name: 'read', arguments: '{}' }] });
+  const loop = { async *run() { yield { type: 'compacted', conversation: second }; throw new Error('interrupted'); } };
+  await assert.rejects(runTurn(quietTerminal(), loop, first, { router: { retired: new Map() } }), /interrupted/);
+  assert.deepEqual(second.pendingToolCalls, []);
 });

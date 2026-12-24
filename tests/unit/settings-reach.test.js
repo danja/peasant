@@ -54,6 +54,16 @@ test('PEASANT_KEEP_RECENT decides how much compaction leaves alone', async (t) =
   assert.equal(outcome.summarised, 2);
 });
 
+test('PEASANT_REPLY_RESERVE decides how much of the window a request may use', async (t) => {
+  const { ctx } = await setup(t, { PEASANT_REPLY_RESERVE: '0.5', OLLAMA_CONTEXT_LENGTH: '8000' });
+  assert.equal(ctx.budget.roomFor(ctx.clients[0]), 4000);
+});
+
+test('PEASANT_COMPACT_TO decides how far compaction cuts', async (t) => {
+  const { ctx } = await setup(t, { PEASANT_COMPACT_TO: '0.25', PEASANT_COMPACT_AT: '0.5', OLLAMA_CONTEXT_LENGTH: '8000' });
+  assert.equal(ctx.budget.goalFor(ctx.clients[0]), 1000);
+});
+
 test('PEASANT_BACKOFF_MS is the wait after a 429 that names none', async (t) => {
   const { fake, ctx } = await setup(t, { PEASANT_BACKOFF_MS: '90000' });
   fake.respond({ status: 429, json: {} });

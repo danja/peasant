@@ -46,6 +46,22 @@ export const DEFAULTS = Object.freeze({
   // differs per model and is read from the catalogue.
   compactAt: 0.7,
 
+  // How far to cut when compacting, as a fraction of the size that triggered it.
+  //
+  // Changing anything already sent makes a local server process the whole
+  // conversation again, 12.8 seconds against 0.3 when measured, so compaction
+  // should be rare. Half leaves a 64k window about 23,000 tokens in use, and
+  // room for as much again before the next time.
+  compactTo: 0.5,
+
+  // Fraction of the context window kept back for the reply.
+  //
+  // Request and reply share one window, and a model that reasons can spend
+  // thousands of tokens before its first visible word. A fifth is 13,000 tokens
+  // of a 64k window, and still leaves most of an 8k one usable. Below the 30%
+  // that compactAt leaves free, so in ordinary use compaction happens first.
+  replyReserve: 0.2,
+
   // How many times the agent may call a tool and look again before giving up.
   //
   // A model stuck in a loop would otherwise spend a day's quota in a few
@@ -53,8 +69,9 @@ export const DEFAULTS = Object.freeze({
   // enough that a loop is caught while it is still cheap.
   maxTurns: 25,
 
-  // Messages at the end of a conversation never summarised away. The most
-  // recent exchange is what the model is actually working from, and a summary
+  // Messages /compact leaves alone at the end of a conversation. Automatic
+  // compaction knows the limit, so it keeps as much as compactTo allows instead
+  // of counting. The most recent exchange is what the model is actually working from, and a summary
   // of it would lose exactly the detail in use.
   //
   // Mechanical compaction will still cut into this when nothing else fits:
@@ -112,6 +129,8 @@ const ENV_KEYS = Object.freeze({
   backoffMs: 'PEASANT_BACKOFF_MS',
   maxToolResultChars: 'PEASANT_MAX_TOOL_RESULT',
   compactAt: 'PEASANT_COMPACT_AT',
+  compactTo: 'PEASANT_COMPACT_TO',
+  replyReserve: 'PEASANT_REPLY_RESERVE',
   maxTurns: 'PEASANT_MAX_TURNS',
   keepRecent: 'PEASANT_KEEP_RECENT',
   maxOutputTokens: 'PEASANT_MAX_OUTPUT_TOKENS',
@@ -158,6 +177,8 @@ export function preferences(env = {}) {
   set('backoffMs', (r, n) => readNumber(r, n, { min: 0, max: 3_600_000, integer: true }));
   set('maxToolResultChars', (r, n) => readNumber(r, n, { min: 100, max: 1_000_000, integer: true }));
   set('compactAt', (r, n) => readNumber(r, n, { min: 0.1, max: 0.95, integer: false }));
+  set('compactTo', (r, n) => readNumber(r, n, { min: 0.1, max: 0.9, integer: false }));
+  set('replyReserve', (r, n) => readNumber(r, n, { min: 0, max: 0.8, integer: false }));
   set('maxTurns', (r, n) => readNumber(r, n, { min: 1, max: 200, integer: true }));
   set('keepRecent', (r, n) => readNumber(r, n, { min: 2, max: 50, integer: true }));
   set('maxOutputTokens', (r, n) => readNumber(r, n, { min: 256, max: 200_000, integer: true }));

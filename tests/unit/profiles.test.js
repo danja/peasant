@@ -219,3 +219,10 @@ test('llama.cpp thinks when asked, per request, and only then', () => {
   assert.throws(() => configure(llama, { LLAMACPP_THINKING: 'yes' }), /LLAMACPP_THINKING="yes": expected on or off/);
   assert.deepEqual(configure(byName('groq'), { GROQ_API_KEY: 'k' }).extraBody, {});
 });
+
+test('llama.cpp refusing a request for its size is recognised', () => {
+  // The first is what the local server answered on 2026-12-24.
+  const matches = (text) => byName('llamacpp').tooLargeWhen.some((re) => re.test(text));
+  assert.ok(matches('request exceeds the context window: prompt (108152 tokens) + max tokens (5)'));
+  assert.ok(!matches('messages must not be empty'));
+});

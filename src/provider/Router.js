@@ -206,7 +206,7 @@ export class Router {
         return await client.complete(request);
       } catch (e) {
         if (e?.name === 'AbortError') throw e;
-        attempts.push({ provider: client.name, error: e.message, status: e.status ?? null });
+        attempts.push({ provider: client.name, error: e.message, status: e.status ?? null, tooLarge: e.tooLarge === true });
         this.#retire(client, e);
         if (!this.#worthAnotherProvider(e)) throw e;
       }
@@ -234,7 +234,7 @@ export class Router {
         return;
       } catch (e) {
         if (e?.name === 'AbortError') throw e;
-        attempts.push({ provider: client.name, error: e.message, status: e.status ?? null });
+        attempts.push({ provider: client.name, error: e.message, status: e.status ?? null, tooLarge: e.tooLarge === true });
         this.#retire(client, e);
         // Past the first token the user has already seen output. Restarting
         // elsewhere would duplicate or contradict it.

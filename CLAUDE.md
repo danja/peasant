@@ -63,7 +63,9 @@ zero-dependency and no-native rules still matter, because they are what stop a
   and **must never `cd`**: the working directory is the workspace, not the
   installation. `tests/guard/launcher.test.js` holds it to that.
 - `bin/` — `peasant.js` (entry), `probe-runtime.js` (the CPU/runtime probe),
-  `probe-node-matrix.sh` (the same probe across Node majors), `probe-providers.js`
+  `probe-node-matrix.sh` (the same probe across Node majors), `probe-providers.js`,
+  `measure-task.js` (one fixed task, run repeatedly, numbers out) with its tasks in
+  `measure/`
 - `src/compat/` — `Preflight.js`, the startup capability check, sharing its checks with
   `tests/compat`
 - `src/config/` — `Config.js` (defaults → file → `${ENV}` → environment), `Env.js`
@@ -73,6 +75,7 @@ zero-dependency and no-native rules still matter, because they are what stop a
   `dialects/` (one file per wire format — a dialect is named after the format,
   a profile after the provider)
 - `src/agent/` — `Loop.js`, `Conversation.js`, `ContextBudget.js`, `Compactor.js`,
+  `elide.js` (shortening old tool results and calls, and recognising the result),
   `TokenEstimator.js` (measured constants, calibrated at runtime), `prompt.js`,
   `context-files.js` (`PEASANT.md` and `AGENTS.md`, capped and folded into the
   system prompt)
@@ -120,6 +123,7 @@ being broken — and if the answer is "a careful reader", write the check instea
 | An MCP tool not declared read-only is treated as mutating | `tests/unit/mcp.test.js` |
 | Every tool declares `mutates`; the permission policy reads nothing else | same |
 | No tool reads or writes outside the workspace | `tests/unit/tools.test.js` |
+| Compaction keeps the user's latest request word for word, and every call with its answer | `tests/unit/context-budget.test.js` |
 | Every preference is read by the code it controls | `tests/guard/preferences-used.test.js`, `tests/unit/settings-reach.test.js` |
 | A repository's files cannot start a server, receive a key through one, or move peasant's records unapproved | `tests/unit/mcp-trust.test.js` |
 | What a `localOnly` MCP server returns is sent only to local providers | `tests/unit/local-only.test.js` |
@@ -254,8 +258,8 @@ and it is a consequence of the specification: the tightest live tier we hold is
 filesystem, the shell, the session store — is tested for real.
 
 **Retrieval and budget changes are measured, not asserted.** When `ContextBudget` or
-`Compactor` change, record tokens used, turns and wall time for a fixed task in
-`docs/entries/`, and never tune a fixture until a test passes.
+`Compactor` change, run `npm run measure -- --provider <name>` before and after and
+record its tables in `docs/entries/`, and never tune a fixture until a test passes.
 
 ## Development
 

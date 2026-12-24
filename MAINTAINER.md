@@ -15,8 +15,8 @@ Kept current at the end of any session that changes it.
 - [x] ~~Rebuild DIM and link its projects to repositories~~: done 2026-12-22.
       `/todo` finds a project only by its Repository field, so set that on any
       new one.
-- [ ] Install `rg` on the development machine. Without it `npm test` has one
-      failure and skips the search parity checks.
+- [x] ~~Install `rg` on the development machine~~: done 2026-12-24, version 14.1.0.
+      `npm test` now passes with nothing skipped.
 
 ## Three new free providers — each needs one run to verify
 

@@ -15,6 +15,7 @@
 
 import { Conversation } from './Conversation.js';
 import { ContextBudget } from './ContextBudget.js';
+import { elide, elisionOrder, shortenArguments } from './elide.js';
 import { DEFAULTS } from '../config/preferences.js';
 
 // The word limit is scaled to what is being replaced, not fixed.
@@ -33,6 +34,10 @@ function instruction(words) {
     'Omit: pleasantries, tool output that has been superseded, anything already',
     'reflected in the files.',
     '',
+    'Tool results are shortened here, and the latest messages are left out because',
+    'they are kept as they are. So do not report something as unread, missing or not',
+    'done only because you cannot see it.',
+    '',
     'Write it as notes, not prose. Be specific about paths and names -- they are',
     `what makes the summary usable. Use at most ${words} words; fewer is better.`,
   ].join('\n');
@@ -40,6 +45,11 @@ function instruction(words) {
 
 // Words per token, roughly, for turning a token budget into a word budget.
 const WORDS_PER_TOKEN = 0.75;
+
+// How far past the word limit a summary may run before it is cut off. Notes
+// are full of paths, which cost several tokens a word, and a model that
+// reasons first spends from the same allowance.
+const SUMMARY_SLACK = 3;
 
 export class Compactor {
   #router;
@@ -67,14 +77,18 @@ export class Compactor {
   // success at a size that still could not be sent, because it had not counted
   // the 738 tokens of tool schemas that go out with every real request.
   //
+  // And `reached` says whether some messages are as small as they should be made,
+  // which is well below what fits. Without it, as for /compact, the recent
+  // messages are counted instead of weighed.
+  //
   // The first exists because of a deadlock this design walked straight into:
   // the summary is itself a request, and the moment the conversation is most
   // over budget is exactly the moment a summary cannot be sent either. So when
   // the summary is unaffordable -- or fails, or comes back empty -- there is a
   // mechanical fallback that costs nothing and always makes progress.
-  async compact(conversation, { signal, keepRecent = this.#keepRecent, canAfford = null, targetFits = null } = {}) {
+  async compact(conversation, { signal, keepRecent = this.#keepRecent, canAfford = null, targetFits = null, reached = null } = {}) {
     const messages = conversation.messages;
-    const { system, older, recent } = ContextBudget.split(messages, { keepRecent });
+    const { system, older, request, recent } = ContextBudget.split(messages, { keepRecent, within: reached });
 
     const before = this.#estimator.estimate({ messages });
     const fits = !targetFits || targetFits(messages);
@@ -92,13 +106,26 @@ export class Compactor {
         return { conversation, compacted: false, quiet: true, reason: 'nothing old enough to summarise' };
       }
       return this.#mechanical(conversation, {
-        system, older: [], recent, before, targetFits,
+        system, body: recent, before, targetFits, reached,
         why: 'the conversation does not fit and none of it is old enough to summarise',
       });
     }
     const mechanical = (why) => this.#mechanical(conversation, {
-      system, older, recent, before, why, targetFits,
+      system, body: messages.slice(system.length), before, why, targetFits, reached,
     });
+
+    // Old tool results are most of what a session holds, and a summary would see
+    // only their first lines anyway. If shortening them is enough, nothing the
+    // user or the model said is lost, and no request is spent.
+    if (reached) {
+      const body = messages.slice(system.length);
+      const shortened = shortenUntil(body, (m) => reached([...system, ...m]));
+      if (reached([...system, ...shortened])) {
+        return this.#result(conversation, [...system, ...shortened], {
+          before, why: 'older tool results were shortened', changed: countChanged(body, shortened),
+        });
+      }
+    }
 
     const transcript = renderTranscript(older);
     if (canAfford && !canAfford([{ role: 'user', content: transcript }])) {
@@ -122,11 +149,14 @@ export class Compactor {
       return mechanical('the model returned an empty summary');
     }
 
+    // The acknowledgement is there only to keep turns alternating, so it goes
+    // in only when a user message follows.
+    const kept = [...request, ...recent];
     const rebuilt = Conversation.fromJSON([
       ...system,
       { role: 'user', content: `Notes from earlier in this session:\n\n${summary}` },
-      { role: 'assistant', content: 'Understood. Continuing from those notes.' },
-      ...recent,
+      ...(kept[0].role === 'user' ? [{ role: 'assistant', content: 'Understood. Continuing from those notes.' }] : []),
+      ...kept,
     ], { localOnly: conversation.localOnly });
 
     const after = this.#estimator.estimate({ messages: rebuilt.messages });
@@ -139,7 +169,7 @@ export class Compactor {
       return mechanical(`the summary was larger than what it replaced (${before} -> ${after})`);
     }
 
-    return {
+    const outcome = {
       conversation: rebuilt,
       compacted: true,
       before,
@@ -147,60 +177,84 @@ export class Compactor {
       saved: before - after,
       summarised: older.length,
     };
+    if (!targetFits || targetFits(rebuilt.messages)) return outcome;
+
+    // What was kept is itself too big: a handful of file reads can be.
+    const shorter = this.#mechanical(rebuilt, {
+      system, body: rebuilt.messages.slice(system.length), before, targetFits, reached,
+      why: 'the recent messages alone did not fit',
+    });
+    return shorter.compacted ? { ...shorter, summarised: older.length } : outcome;
   }
 
   // Compaction with no model call: deterministic, free, and always available.
   //
   // Two stages, in order of what they cost the conversation:
   //
-  //   1. Elide old tool results. They are the bulkiest thing in a coding
-  //      session and the most superseded -- a file read four turns ago has
-  //      usually been edited since -- and the first line carries the gist.
+  //   1. Elide tool results, and long values inside tool calls. They are the
+  //      bulkiest thing in a coding session and the most superseded -- a file
+  //      read four turns ago has usually been edited since -- and the first
+  //      line carries the gist.
   //   2. Drop the oldest exchanges outright, saying how many. Worse, but it
   //      always makes progress, and a conversation that cannot be sent at all
   //      is worth less than a shortened one.
-  #mechanical(conversation, { system, older, recent, before, why, targetFits }) {
+  #mechanical(conversation, { system, body, before, why, targetFits, reached }) {
     const affordable = (messages) => !targetFits || targetFits(messages);
-    const assemble = (kept, dropped) => [
-      ...system,
-      ...(dropped > 0
-        ? [{ role: 'user', content: `[${dropped} earlier messages dropped to fit the token budget]` }]
-        : []),
-      ...kept,
-    ];
 
-    // Stage 1: elide tool results, keeping every message.
-    //
-    // Across the whole body, not just the older part. The message that makes a
-    // conversation unsendable is often the one just read, and refusing to touch
-    // it because it is recent leaves nothing to do. Eliding keeps its first
-    // line and says how much went, which is a great deal better than the turn
-    // failing.
-    let kept = [...older, ...recent].map(elideToolResult);
-    let dropped = 0;
-    if (affordable(assemble(kept, dropped))) {
-      return this.#result(conversation, assemble(kept, dropped), { before, why, changed: older.length });
+    // Stage 1: everything but the last exchange, oldest first, down to the goal
+    // where there is one. Then the last exchange too, but only as far as it must:
+    // the message that makes a conversation unsendable is often the one just
+    // read, and one the model has not seen yet will only be asked for again.
+    const elided = shortenUntil(body, (m) => reached !== null && reached([...system, ...m]));
+    for (let i = ContextBudget.exchangeStart(elided, elided.length - 1); i < elided.length; i++) {
+      if (affordable([...system, ...elided])) break;
+      elided[i] = elide(elided[i]);
     }
+    const altered = countChanged(body, elided);
 
-    // Stage 2: drop from the front until it fits.
+    // Stage 2: drop from the front until it fits, one exchange at a time.
     //
     // This deliberately cuts into the recent window once the older messages are
     // gone. The alternative is refusing to compact at all in exactly the case
     // that needs it: on a small budget the tool schemas can cost more than the
     // whole recent window, and then keeping six messages is not a policy but a
-    // guarantee of failure. The last message is the floor -- it is the question
-    // being asked, and without it there is nothing to answer.
-    while (kept.length > 1) {
-      const step = ContextBudget.safeBoundary(kept, 1);
-      if (step >= kept.length) break;
+    // guarantee of failure.
+    //
+    // What the user last asked for is never dropped while it is unanswered:
+    // without it there is no task. The last exchange goes only when nothing
+    // else is left to go. Starting the task again beats being unable to.
+    const last = elided.at(-1);
+    const answered = last.role === 'assistant' && !last.tool_calls;
+    const asked = answered ? -1 : elided.findLastIndex((m) => m.role === 'user');
+    const request = asked === -1 ? [] : [elided[asked]];
+    let earlier = asked === -1 ? [] : elided.slice(0, asked);
+    let since = elided.slice(asked + 1);
+    let dropped = 0;
+
+    const assemble = () => [
+      ...system,
+      ...(dropped > 0
+        ? [{ role: 'user', content: `[${dropped} earlier messages dropped to fit the token budget]` }]
+        : []),
+      ...earlier, ...request, ...since,
+    ];
+
+    while (!affordable(assemble())) {
+      const from = earlier.length > 0 ? earlier : since;
+      const step = ContextBudget.safeBoundary(from, 1);
+      if (from === since && step >= since.length) {
+        if (request.length > 0 && affordable([...system, ...request])) {
+          dropped += since.length;
+          since = [];
+        }
+        break;
+      }
       dropped += step;
-      kept = kept.slice(step);
-      if (affordable(assemble(kept, dropped))) break;
+      if (from === earlier) earlier = earlier.slice(step);
+      else since = since.slice(step);
     }
 
-    return this.#result(conversation, assemble(kept, dropped), {
-      before, why, changed: older.length + recent.length - kept.length,
-    });
+    return this.#result(conversation, assemble(), { before, why, changed: dropped + altered });
   }
 
   #result(conversation, messages, { before, why, changed }) {
@@ -227,29 +281,39 @@ export class Compactor {
     // a normal request, measured at 738 tokens, and a summary has no use for
     // them.
     let content = '';
+    let cutOff = false;
     for await (const ev of this.#router.stream({
       messages: [
         { role: 'user', content: `${instruction(words)}\n\n---\n\n${transcript}` },
       ],
-      maxTokens: Math.ceil(words / WORDS_PER_TOKEN) + 100,
+      maxTokens: Math.ceil(words / WORDS_PER_TOKEN) * SUMMARY_SLACK,
       temperature: 0,
       signal,
       localOnly,
     }, { estimatedTokens: this.#estimator.estimate({ messages: [{ role: 'user', content: transcript }] }) })) {
-      if (ev.type === 'done') content = ev.result.content;
+      if (ev.type !== 'done') continue;
+      content = ev.result.content;
+      cutOff = ev.result.finishReason === 'length';
     }
-    return content;
+    if (!cutOff) return content;
+    // Up to the last whole line: half a path reads as a real one.
+    const whole = content.slice(0, Math.max(0, content.lastIndexOf('\n')));
+    return whole.trim() === '' ? '' : `${whole}\n[these notes were cut short]`;
   }
 }
 
-// Keeps the first line, which is the gist, and says how much went.
-function elideToolResult(message) {
-  if (message.role !== 'tool') return message;
-  const text = String(message.content ?? '');
-  const head = text.split('\n')[0] ?? '';
-  if (text.length <= head.length + 40) return message;
-  return { ...message, content: `${head}\n[${text.length - head.length} characters elided by compaction]` };
+// Shortens one message at a time until `enough` says to stop, never touching the
+// last exchange.
+function shortenUntil(body, enough) {
+  const out = [...body];
+  for (const i of elisionOrder(body, ContextBudget.exchangeStart(body, body.length - 1))) {
+    if (enough(out)) break;
+    out[i] = elide(out[i]);
+  }
+  return out;
 }
+
+const countChanged = (before, after) => after.filter((m, i) => JSON.stringify(m) !== JSON.stringify(before[i])).length;
 
 function renderTranscript(messages) {
   return messages.map(render).filter(Boolean).join('\n\n');
@@ -263,7 +327,7 @@ function render(message) {
       return `User: ${message.content}`;
     case 'assistant': {
       const calls = (message.tool_calls ?? [])
-        .map((c) => `${c.function.name}(${c.function.arguments})`)
+        .map((c) => `${c.function.name}(${shortenArguments(c.function.arguments)})`)
         .join(', ');
       const said = message.content ? `Assistant: ${message.content}` : '';
       return [said, calls ? `Assistant called: ${calls}` : ''].filter(Boolean).join('\n');

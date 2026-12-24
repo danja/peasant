@@ -136,7 +136,8 @@ than the item.
       failing, but a model that keeps re-reading what was just elided could
       loop. Worth either keeping a one-line summary of *what* a tool result
       contained, or refusing to elide a result the model has not yet responded
-      to.
+      to. *Partly done 2026-12-24:* the last exchange is shortened only as far as
+      it must be, and the oldest results go first.
 
 - [ ] **`bash` is not workspace-confined the way the file tools are.** `read`,
       `write`, `edit`, `ls`, `glob` and `grep` all resolve through
@@ -182,31 +183,16 @@ that article is priced out of this project — its headline is 20x cost for 20x
 quality, which is the axis peasant exists to refuse. The reasoning for what was
 taken and what was rejected is in the entry; these are the actions.
 
-**H1 blocks H2 and H4.** All three are claims about behaviour, and CLAUDE.md
+**H1 blocked H2 and H4, and is now built.** All three are claims about behaviour, and CLAUDE.md
 already requires that budget changes be measured rather than asserted — so the
 thing to build first is the way to measure.
 
-- [ ] **H1. Write `bin/measure-task.js`: one fixed task, run repeatably, numbers
-      out.** Three items below need the same protocol, and CLAUDE.md already
-      prescribes it ("record tokens used, turns and wall time for a fixed task in
-      `docs/entries/`") without anything existing to do it with. A manual
-      protocol needed three times is a script.
-      - Takes a task prompt file, a provider, and a repeat count.
-      - Runs the agent loop headless, as `peasant run` does, in a scratch copy
-        of a fixture workspace so each run starts identically.
-      - Emits per run: prompt/completion/reasoning tokens (from `usage`, not
-        estimated), turn count, wall time, whether it hit `maxTurns`, and
-        whether the task's own check passed.
-      - Writes a markdown table fit to paste into `docs/entries/`.
-      - Fixture task should have a machine-checkable outcome — a failing test in
-        a small repo that the agent must make pass — so "finished" is not a
-        judgement call.
-      - **Not** part of `npm test`: it spends real tokens against a real
-        provider, so it is run deliberately, like `test:live`.
-      - Done when two runs of the same task on the same provider produce numbers
-        close enough to tell a 20% difference from noise.
+- [x] ~~**H1.** `bin/measure-task.js`~~: built 2026-12-24. `npm run measure -- --provider
+      NAME`. Two tasks, each with a check the model cannot see; `--window` forces
+      compaction and `--vary` compares values of one setting. No shell is offered
+      to the model, so H4 needs a task or an option that allows one.
 
-- [ ] **H2. Measure what "Token budget is tight" costs.** *Blocked on H1.*
+- [ ] **H2. Measure what "Token budget is tight" costs.** *H1 is built.*
       `src/agent/prompt.js` resends that sentence on every turn;
       `Compactor.js:164` injects `[N earlier messages dropped...]`; `Tool.js:89`
       marks every truncated tool result. The article names the failure mode this
@@ -240,8 +226,8 @@ thing to build first is the way to measure.
       - Done when the two are compared on one task with numbers recorded; if
         reset does not win, say so in the entry and keep the compactor.
 
-- [ ] **H4. Nothing checks the model's claim that it is finished.** *Blocked on
-      H1.* The loop ends when the model says it is done, and the article is
+- [ ] **H4. Nothing checks the model's claim that it is finished.** *H1 is
+      built.* The loop ends when the model says it is done, and the article is
       convincing that agents confidently praise their own work. A separate
       evaluator agent is unaffordable here at any token price; the affordable
       version is a sentence.

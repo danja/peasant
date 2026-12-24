@@ -257,8 +257,9 @@ export async function session(term, env, { allowAll, resume = null }) {
 
     const before = conversation;
     try {
-      const outcome = await runTurn(term, loop, conversation, { signal, router: ctx.router });
-      conversation = outcome.conversation;
+      await runTurn(term, loop, conversation, {
+        signal, router: ctx.router, adopt: (shorter) => { conversation = shorter; },
+      });
     } finally {
       record.restrict(conversation);
       if (conversation !== before) {

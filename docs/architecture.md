@@ -84,8 +84,14 @@ by construction, not by a counter bolted on afterwards: tool results truncated
 with a head/tail window and a byte count, file reads offset-and-limited by
 default, `grep` returning matches rather than whole files, compaction triggered
 on a fraction of the *model's* context rather than a fixed number. Compaction
-summarises the older half of a conversation and replaces it, keeping the system
-prompt and the most recent turns verbatim.
+first shortens old tool results, the stale and oldest first. If that is not
+enough it summarises the older part of the conversation and replaces it, keeping
+the system prompt, the user's latest request and the most recent turns verbatim.
+It cuts to half the size that triggered it, because every change to what was
+already sent makes a local server process the whole conversation again. Size is
+taken from the provider's own count of the last request, plus an estimate of what
+was added since. Part of the
+window is held back for the reply.
 
 **`Tool`.** One declaration carries a tool's JSON schema, its argument validator
 and its implementation. The same object is rendered into the provider `tools`

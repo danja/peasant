@@ -28,6 +28,7 @@ slash commands. The work that remains is mostly about three things:
 | 4 | Writing back to DIM | both | 2, 3 |
 | 5 | Measurement, then tuning | peasant | nothing for the script |
 | 6 | Provider resilience | peasant | nothing |
+| 7 (7.1 and 7.2 done) | Better use of a 64k window | peasant | 5, for 7.3 |
 
 ## What was checked
 
@@ -217,8 +218,8 @@ disagree.
 
 ## Phase 5: measure, then tune
 
-- [ ] **H1, `bin/measure-task.js`.** Build this first. H2, H4 and every claim
-      about DIM's usefulness depend on it, and it can start alongside phase 1.
+- [x] **H1, `bin/measure-task.js`** (2026-12-24). It connects no MCP servers, so the
+      question about DIM below needs that added.
 - [ ] **Does DIM help?** Run one task whose answer is in DIM, and one unrelated
       task, each with and without DIM connected. Compare completion, tokens and
       turns. If two extra schemas harm the unrelated task, load DIM only on
@@ -238,6 +239,61 @@ All of these are described in `TODO.md`. In order of value:
 3. Stop the model rereading files whose contents were just elided.
 4. Reread `PEASANT.md` on `/clear`.
 5. Confirm the Gemini `thought_signature` fix against the live service.
+
+## Phase 7: a 64k window
+
+Added 2026-12-24. The rest of peasant was tuned for 8,000 tokens a minute. A local
+model with a 64k window has a different problem: requests cost nothing, but one
+long task can fill the window. The measurements are in
+`docs/entries/2026-12-24_claude_64k-window.md`.
+
+### 7.1 Faults to fix first (done 2026-12-24)
+
+- [x] **Keep the task and the latest work when compacting.** The kept part may now
+      begin at a tool call, and the user's latest request survives word for word.
+- [x] **Leave room for the reply.** `PEASANT_REPLY_RESERVE`, a fifth of the window.
+- [x] **Say when a reply was cut off.** `peasant run` reports `cut_off`, exit 2. A
+      tool call cut off partway is answered with advice to use smaller steps.
+- [x] **Recover from "exceeds the context window".** Compact and try once more. The
+      size refused becomes the known limit. A provider's wording goes in its
+      profile as `tooLargeWhen`; only llama.cpp has one so far.
+- [x] **Let the fallback always make progress.** It shortens long values inside old
+      calls and can drop old steps of the current task. peasant refuses to run a
+      call that copies one of its placeholders.
+- [x] **Summaries that were themselves cut off**, found while fixing these. They
+      have more room, and one that still runs out loses its broken last line.
+
+### 7.2 Fit more in (done 2026-12-24)
+
+- [x] **Keep recent work by size, not by count.** Automatic compaction keeps as much
+      as its goal allows. `/compact` still counts messages.
+- [x] **Shorten the oldest tool results before summarising**, beginning with files
+      since changed or read again. Often no summary is needed at all.
+- [x] **Compact rarely and deeply.** `PEASANT_COMPACT_TO`: down to half of the size
+      that triggered it.
+- [x] **End a `read` at a whole line**, with the offset that continues it.
+- [x] **Count from the last real figure**, and estimate only what was added since.
+- [x] **Keep the steps taken after a compaction when interrupted.** Found while
+      doing 7.1.
+
+### 7.3 Measure before building
+
+These need H1 from phase 5.
+
+- [ ] **Drop "Token budget is tight" when the window is the limit** (H2).
+- [ ] **Investigate in a separate conversation.** A read-only helper would read many
+      files and return a short answer, leaving the main window clear. The server
+      here runs one conversation at a time, so switching may cost the 13 seconds
+      above each way.
+- [ ] **Summarise from the whole conversation.** The summary now sees only the first
+      lines of each tool result, so the notes hold headings and not findings. With
+      a window to spare, asking for notes at the end of the existing conversation
+      would show it everything, and a local server would reuse what it has already
+      processed. It would have to send the tools too, and the model might call one.
+- [ ] **Reset with a handoff file** (H3), against the improved compactor.
+
+Shortening the prompt or tool descriptions further is not worth it at this size:
+together they are under 2% of the window.
 
 ## Not planned
 
@@ -264,5 +320,6 @@ Made by Danny on 2026-12-22:
 
 ## Where to start
 
-DIM is connected, and `/recall` and `/todo` work. H1 is next: everything still to
-be claimed about DIM's usefulness depends on it.
+DIM is connected, and `/recall` and `/todo` work. Phases 7.1 and 7.2 are
+done. H1 is next: 7.3, and everything still to be claimed about DIM's
+usefulness, depends on it.

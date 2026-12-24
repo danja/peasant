@@ -2,6 +2,21 @@
 
 Newest first. What happened, the root cause, and what now prevents it.
 
+## 2026-12-24: compaction forgot the task it was in the middle of
+
+**What happened.** In one long task, compaction kept none of the recent messages
+and not the request either. The model was left with short notes and read every
+file again. `keepRecent` had promised six messages since it was written.
+
+**Root cause.** The rule for a safe cut refused to begin at a tool call. After its
+first message a single task is nothing but tool calls and answers, so the cut
+moved to the very end. Every test used a conversation with a user message every
+few turns, and one asserted the refusal as correct.
+
+**Prevention.** `tests/unit/context-budget.test.js` now compacts one long task,
+twice over, and checks for the request word for word, the latest steps, and that
+every call still has its answer.
+
 ## 2026-12-22: the user's own server refused in one directory
 
 **What happened.** In the DIM repository peasant dropped the user's DIM server,

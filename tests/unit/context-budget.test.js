@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ContextBudget, KEEP_RECENT } from '../../src/agent/ContextBudget.js';
 import { Compactor } from '../../src/agent/Compactor.js';
+import { elide, elisionOrder, shortenArguments } from '../../src/agent/elide.js';
 import { Conversation } from '../../src/agent/Conversation.js';
 import { TokenEstimator } from '../../src/agent/TokenEstimator.js';
 import { Router } from '../../src/provider/Router.js';
@@ -95,8 +96,10 @@ test('a boundary never separates a tool call from its answers', () => {
     { role: 'tool', tool_call_id: 'c1', content: 'result' },
     { role: 'assistant', content: 'done' },
   ];
-  // Asking to cut in the middle of the call/answer pair walks forward past it.
-  assert.equal(ContextBudget.safeBoundary(messages, 1), 3);
+  // Before the call is safe: the pair stays whole. Refusing that meant one long
+  // task, which is nothing but such pairs, had nowhere to be cut.
+  assert.equal(ContextBudget.safeBoundary(messages, 1), 1);
+  // Between the call and its answer is not, so it walks forward.
   assert.equal(ContextBudget.safeBoundary(messages, 2), 3);
   assert.equal(ContextBudget.safeBoundary(messages, 0), 0);
 });
@@ -382,6 +385,256 @@ test('elided tool results keep their first line', async (t) => {
   const elided = result.conversation.messages.filter((m) => m.role === 'tool' && /elided/.test(m.content));
   assert.ok(elided.length > 0, 'old tool results should be elided');
   assert.match(elided[0].content, /^src\/file\d\.js \(200 lines\)/, 'the first line is the gist and survives');
+});
+
+// --- one long task ----------------------------------------------------------
+//
+// A single request followed by nothing but tool calls. keepRecent used to keep
+// none of it, and the request itself was summarised away.
+
+const REQUEST = 'rename foo to bar everywhere, and keep the public API';
+
+function longTask(steps = 14, { calls = 1, lines = 300, tool = 'read' } = {}) {
+  const c = new Conversation({ system: 's' }).user(REQUEST);
+  for (let i = 0; i < steps; i++) {
+    const ids = Array.from({ length: calls }, (_, j) => `c${i}_${j}`);
+    const body = `const line = ${i};\n`.repeat(lines);
+    c.assistant({ toolCalls: ids.map((id) => ({
+      id, name: tool, arguments: JSON.stringify({ path: `f${i}.js`, ...(tool === 'write' ? { content: body } : {}) }),
+    })) });
+    for (const id of ids) c.toolResult(id, tool === 'write' ? 'ok' : `f${i}.js (${lines} lines)\n${body}`);
+  }
+  return c;
+}
+
+// Every answer follows its call and every call is answered.
+function assertSendable(messages) {
+  let open = new Set();
+  for (const m of messages) {
+    if (m.role === 'tool') { assert.ok(open.delete(m.tool_call_id), 'an answer to nothing'); continue; }
+    assert.equal(open.size, 0, 'an unanswered call');
+    open = new Set((m.tool_calls ?? []).map((call) => call.id));
+  }
+  assert.equal(open.size, 0, 'an unanswered call at the end');
+}
+
+test('one long task keeps its request word for word, and its latest steps', async (t) => {
+  const { compactor } = await compactorWith(t, 'notes');
+  const c = longTask();
+  const { conversation, compacted } = await compactor.compact(c);
+  assert.equal(compacted, true);
+  assert.ok(conversation.messages.some((m) => m.role === 'user' && m.content === REQUEST));
+  assert.deepEqual(conversation.messages.slice(-KEEP_RECENT), c.messages.slice(-KEEP_RECENT));
+  assertSendable(conversation.messages);
+});
+
+test('compacting the same task again still keeps the request, once', async (t) => {
+  const { fake, compactor } = await compactorWith(t, 'first notes');
+  const { conversation } = await compactor.compact(longTask());
+  for (let i = 0; i < 8; i++) {
+    conversation.assistant({ toolCalls: [{ id: `n${i}`, name: 'read', arguments: '{}' }] });
+    conversation.toolResult(`n${i}`, 'const more = 1;\n'.repeat(300));
+  }
+  fake.respond({ sse: frameChunks([{ choices: [{ index: 0, delta: { content: 'second notes' }, finish_reason: 'stop' }] }]) });
+  const { conversation: again } = await compactor.compact(conversation);
+  assert.equal(again.messages.filter((m) => m.content === REQUEST).length, 1);
+  assert.equal(again.messages.filter((m) => /^Notes from earlier/.test(m.content ?? '')).length, 1, 'notes do not pile up');
+  assertSendable(again.messages);
+});
+
+test('a reply making more calls than keepRecent is kept whole', () => {
+  const { recent } = ContextBudget.split(longTask(3, { calls: 9 }).messages);
+  assert.equal(recent.length, 10, 'the call and its nine answers');
+});
+
+test('what was kept is shortened when it does not fit by itself', async (t) => {
+  const { compactor } = await compactorWith(t, 'the notes');
+  const targetFits = (messages) => new TokenEstimator().estimate({ messages }) <= 1500;
+  const { conversation, compacted } = await compactor.compact(longTask(), { targetFits });
+  assert.equal(compacted, true);
+  assert.ok(targetFits(conversation.messages));
+  assert.ok(conversation.messages.some((m) => /the notes/.test(m.content ?? '')), 'without losing the summary');
+  assertSendable(conversation.messages);
+});
+
+test('the fallback shortens the files held inside write calls', async (t) => {
+  const { compactor } = await compactorWith(t);
+  const targetFits = (messages) => new TokenEstimator().estimate({ messages }) <= 4000;
+  const result = await compactor.compact(longTask(14, { tool: 'write' }), { canAfford: () => false, targetFits });
+  assert.equal(result.compacted, true);
+  assert.ok(targetFits(result.conversation.messages));
+  const call = result.conversation.messages.find((m) => m.tool_calls).tool_calls[0];
+  const args = JSON.parse(call.function.arguments);
+  assert.match(args.path, /^f\d+\.js$/, 'short values are untouched');
+  assert.match(args.content, /elided by compaction/);
+  assertSendable(result.conversation.messages);
+});
+
+test('the fallback can drop the oldest steps of a single task', async (t) => {
+  const { compactor } = await compactorWith(t);
+  const targetFits = (messages) => new TokenEstimator().estimate({ messages }) <= 400;
+  const c = longTask(30);
+  const { conversation } = await compactor.compact(c, { canAfford: () => false, targetFits });
+  assert.ok(targetFits(conversation.messages));
+  assert.ok(conversation.messages.some((m) => m.content === REQUEST), 'but never the request');
+  assert.equal(conversation.messages.at(-1).tool_call_id, c.messages.at(-1).tool_call_id, 'and it keeps the latest');
+  assertSendable(conversation.messages);
+});
+
+test('shortening twice does not lose the true size', () => {
+  const once = elide({ role: 'tool', tool_call_id: 'x', content: `head\n${'y'.repeat(5000)}` });
+  assert.deepEqual(elide(once), once);
+});
+
+test('a call carrying a provider field is not altered', () => {
+  // Gemini signs its calls and rejects one it does not recognise.
+  const message = { role: 'assistant', content: null, tool_calls: [{
+    id: 'c', type: 'function', extra_content: { google: { thought_signature: 'sig' } },
+    function: { name: 'write', arguments: JSON.stringify({ content: 'z'.repeat(900) }) },
+  }] };
+  assert.deepEqual(elide(message), message);
+});
+
+test('arguments that were cut off partway become valid JSON', () => {
+  assert.doesNotThrow(() => JSON.parse(shortenArguments(`{"content":"${'z'.repeat(900)}`)));
+});
+
+test('a summary that was cut off loses its broken last line and says so', async (t) => {
+  const { fake, compactor } = await compactorWith(t);
+  fake.respond({ sse: frameChunks([{ choices: [{
+    index: 0, delta: { content: '- changed src/a.js\n- next is src/agent/Tok' }, finish_reason: 'length',
+  }] }]) });
+  const { conversation } = await compactor.compact(longConversation());
+  const notes = conversation.messages[1].content;
+  assert.match(notes, /changed src\/a\.js/);
+  assert.doesNotMatch(notes, /src\/agent\/Tok/);
+  assert.match(notes, /cut short/);
+});
+
+// --- room for the reply -----------------------------------------------------
+
+test('part of the window is kept for the reply, and none of a rate limit', () => {
+  const b = new ContextBudget({ estimator: new TokenEstimator(), replyReserve: 0.25 });
+  assert.equal(b.roomFor(clientWith({ contextWindow: 65536 })), 49152);
+  assert.equal(b.roomFor(clientWith({ limitTokens: 8000, contextWindow: 131072 })), 8000);
+  assert.equal(b.roomFor(clientWith({ limitTokens: 8000 })), 8000);
+  assert.equal(b.roomFor(clientWith()), null);
+});
+
+test('a high compactAt still compacts before the reserve is eaten', () => {
+  const b = new ContextBudget({ estimator: new TokenEstimator(), compactAt: 0.95, replyReserve: 0.5 });
+  const c = clientWith({ contextWindow: 1000 });
+  const conversation = new Conversation().user('word '.repeat(450));
+  const size = b.estimate(conversation);
+  assert.ok(size > 500 && size < 950, `the premise: ${size}`);
+  assert.equal(b.shouldCompact(conversation, [], c), true);
+});
+
+test('a refusal teaches the limit of a provider that publishes none', () => {
+  const b = budget();
+  const c = clientWith();
+  b.noteRefusal('fake', 5000);
+  b.noteRefusal('fake', 9000);
+  assert.equal(b.limitFor(c), 5000, 'the smallest refusal is the one that binds');
+  assert.ok(b.roomFor(c) < 5000);
+});
+
+// --- by size, and deeply ----------------------------------------------------
+
+const sizeOf = (messages) => new TokenEstimator().estimate({ messages });
+
+test('old tool results are shortened first, without asking for a summary', async (t) => {
+  const { fake, compactor } = await compactorWith(t);
+  const c = longTask();
+  const goal = sizeOf(c.messages) / 2;
+  const { conversation, compacted } = await compactor.compact(c, { reached: (m) => sizeOf(m) <= goal });
+  assert.equal(compacted, true);
+  assert.equal(fake.requests.length, 0);
+  assert.ok(sizeOf(conversation.messages) <= goal);
+  const elided = conversation.messages.filter((m) => m.role === 'tool').map((m) => /elided/.test(m.content));
+  assert.ok(elided[0] && !elided.at(-1));
+  assert.deepEqual(elided, [...elided].sort((a, b) => b - a), 'the oldest go first and the rest are whole');
+  assert.equal(conversation.length, c.length, 'no message was lost');
+});
+
+test('when shortening is not enough, a summary keeps what fits by size', async (t) => {
+  const { compactor } = await compactorWith(t, 'notes');
+  const c = new Conversation({ system: 's' });
+  for (let i = 0; i < 30; i++) { c.user(`question ${i} `.repeat(30)); c.assistant({ content: `answer ${i} `.repeat(30) }); }
+  const goal = sizeOf(c.messages) / 2;
+  const { conversation } = await compactor.compact(c, { reached: (m) => sizeOf(m) <= goal });
+  assert.match(conversation.messages[1].content, /notes/);
+  assert.ok(conversation.length > KEEP_RECENT + 10, `${conversation.length}: small messages are not cut at six`);
+  assert.ok(sizeOf(conversation.messages) < goal * 1.1);
+});
+
+test('the latest results survive when the last reply asked for too much', async (t) => {
+  // Twelve files asked for at once, in a window that holds a few. Shortening all
+  // of them meant the model had seen none, and could only ask again.
+  const { compactor } = await compactorWith(t);
+  const c = longTask(1, { calls: 12 });
+  const room = sizeOf(c.messages) / 2;
+  const { conversation } = await compactor.compact(c, { targetFits: (m) => sizeOf(m) <= room, reached: (m) => sizeOf(m) <= room / 2 });
+  const whole = conversation.messages.filter((m) => m.role === 'tool' && !/elided/.test(m.content));
+  assert.ok(whole.length >= 4, `${whole.length} kept whole`);
+  assert.ok(sizeOf(conversation.messages) <= room);
+});
+
+test('a read is stale once its file changed or was read again', () => {
+  const step = (id, name, args) => [
+    { role: 'assistant', tool_calls: [{ id, function: { name, arguments: JSON.stringify(args) } }] },
+    { role: 'tool', tool_call_id: id, content: 'x' },
+  ];
+  const messages = [
+    ...step('a', 'read', { path: 'kept.js' }),
+    ...step('b', 'read', { path: 'edited.js' }),
+    ...step('c', 'read', { path: 'again.js' }),
+    ...step('d', 'read', { path: 'paged.js', offset: 1 }),
+    ...step('e', 'edit', { path: 'edited.js' }),
+    ...step('f', 'read', { path: 'again.js' }),
+    ...step('g', 'read', { path: 'paged.js', offset: 401 }),
+  ];
+  const order = elisionOrder(messages, messages.length);
+  assert.deepEqual(order.slice(0, 2), [3, 5], 'the edited file and the one reread; another page is not a reread');
+  assert.deepEqual([...order].sort((x, y) => x - y), [...messages.keys()], 'everything once');
+});
+
+test('the goal is well below the trigger, wherever the trigger is', () => {
+  const b = new ContextBudget({ estimator: new TokenEstimator(), compactAt: 0.7, compactTo: 0.5 });
+  const c = clientWith({ contextWindow: 10000 });
+  assert.equal(b.triggerFor(c), 7000);
+  assert.equal(b.goalFor(c), 3500);
+  assert.equal(b.goalFor(clientWith()), null);
+});
+
+// --- the provider's own count -----------------------------------------------
+
+test('a counted request is known exactly, and only what follows is estimated', () => {
+  const b = budget();
+  const c = new Conversation().user('word '.repeat(2000));
+  const guess = b.estimate(c, []);
+  const actual = Math.round(guess * 0.6);
+  b.measured(c, [], actual);
+  assert.equal(b.estimate(c, []), actual);
+  c.assistant({ content: 'word '.repeat(2000) });
+  assert.ok(Math.abs(b.estimate(c, []) - 2 * actual) < 0.05 * actual, 'what was added is costed at the same rate');
+});
+
+test('a count says nothing about another conversation or other tools', () => {
+  const b = budget();
+  const c = new Conversation().user('word '.repeat(2000));
+  const guess = b.estimate(c, []);
+  b.measured(c, [], Math.round(guess * 0.6));
+  assert.equal(b.estimate(Conversation.fromJSON(c.messages), []), guess);
+  assert.notEqual(b.estimate(c, [{ type: 'function' }]), Math.round(guess * 0.6));
+});
+
+test('an absurd count is ignored', () => {
+  const b = budget();
+  const c = new Conversation().user('word '.repeat(2000));
+  const guess = b.estimate(c, []);
+  for (const odd of [1, guess * 50, NaN, undefined, 0]) b.measured(c, [], odd);
+  assert.equal(b.estimate(c, []), guess);
 });
 
 test('KEEP_RECENT is a stated number, not a magic one', () => {

@@ -37,4 +37,9 @@ export default defineProfile({
   autoEnable: false,
   verified: false,
   prefer: [/./],
+
+  // Measured 2026-12-24: HTTP 400, "request exceeds the context window".
+  // Upstream llama-server words it "exceeds the available context size", which
+  // has not been seen from here.
+  tooLargeWhen: [/exceeds the (available )?context/i],
 });

@@ -139,6 +139,7 @@ Choose one output mode per run.
 | 0 | `done` | The model gave a final answer |
 | 1 | `empty_reply` | The model returned repeated empty replies |
 | 2 | `turn_limit` or `timeout` | The run reached its turn limit or deadline |
+| 2 | `cut_off` | The final reply ran out of room and is incomplete |
 | 64 | `usage` | The task or invocation needs correction |
 | 70 | `error` | A runtime error stopped the run |
 | 130 | `interrupted` | The run was interrupted |
@@ -202,11 +203,14 @@ Measured against a live provider, not estimated:
 
 Nearly 12% of a per-minute budget before a word is said. So:
 
-- tool results are truncated head-and-tail, and file reads are windowed;
+- tool results are truncated head-and-tail, and file reads stop at a whole line
+  and say where to continue;
 - `grep` returns matching *lines*, not matching files, because "it is in these
   twelve files" costs a second round trip;
 - the conversation is compacted when it passes a fraction of whichever limit
-  binds — the rate limit or the context window, whichever is smaller;
+  binds — the rate limit or the context window, whichever is smaller. Old tool
+  results are shortened first, and a summary is asked for only if that is not
+  enough;
 - the token estimator starts from measured constants (code is **twice** as dense
   as prose) and then calibrates against `usage.prompt_tokens` on every response.
   In a live session it settled at a 0.90 correction after sixteen responses.

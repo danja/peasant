@@ -31,7 +31,7 @@ export async function build(term, env, { allowAll = false, readOnly = false, sig
   const prompt = new Prompt({ terminal: term });
 
   const estimator = new TokenEstimator();
-  const budget = new ContextBudget({ estimator, compactAt: prefs.compactAt });
+  const budget = new ContextBudget({ estimator, compactAt: prefs.compactAt, compactTo: prefs.compactTo, replyReserve: prefs.replyReserve });
   const compactor = new Compactor({ router, estimator, keepRecent: prefs.keepRecent });
 
   // Answers to the MCP permission questions, from earlier sessions in this

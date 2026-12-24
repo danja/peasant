@@ -23,7 +23,8 @@
     "test:live": "node --test \"tests/live/**/*.test.js\"",
     "probe": "node bin/probe-runtime.js",
     "probe:matrix": "./bin/probe-node-matrix.sh",
-    "probe:providers": "node bin/probe-providers.js"
+    "probe:providers": "node bin/probe-providers.js",
+    "measure": "node bin/measure-task.js"
   },
   "//dependencies": "Intentionally absent. tests/guard/no-runtime-deps.test.js fails if this changes.",
   "//devDependencies": "Also absent: the test runner is node:test and the linter is node --check."

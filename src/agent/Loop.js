@@ -8,6 +8,7 @@ import { Conversation } from './Conversation.js';
 import { specs } from '../tools/registry.js';
 import { ToolError } from '../tools/Tool.js';
 import { DECISION } from '../permission/Policy.js';
+import { isElided } from './elide.js';
 
 import { DEFAULTS } from '../config/preferences.js';
 
@@ -59,50 +60,52 @@ export class Loop {
       if (this.#budget && this.#compactor) {
         const client = this.#router.eligible({ localOnly: current.localOnly })[0];
         if (client && this.#budget.shouldCompact(current, toolSpecs, client)) {
-          const before = this.#budget.estimate(current, toolSpecs);
-          const outcome = await this.#compactor.compact(current, {
-            signal,
-            // The summary is itself a request, and carries no tools. Without
-            // this the compactor tries to send one at exactly the moment
-            // nothing can be sent.
-            canAfford: (messages) => this.#budget.fits({ messages }, [], client).fits,
-            // What the compacted conversation has to fit inside: the real
-            // request, tool schemas included.
-            targetFits: (messages) => this.#budget.fits({ messages }, toolSpecs, client).fits,
-          });
-          if (outcome.compacted) {
-            current = outcome.conversation;
-            yield {
-              type: 'compacted',
-              before,
-              after: this.#budget.estimate(current, toolSpecs),
-              summarised: outcome.summarised,
-              mechanical: Boolean(outcome.mechanical),
-              reason: outcome.reason ?? null,
-            };
-          } else if (!outcome.quiet) {
-            yield { type: 'compact-skipped', reason: outcome.reason };
-          }
+          current = yield* this.#compact(current, toolSpecs, client, signal);
         }
       }
-
-      const predicted = this.#budget
-        ? this.#budget.estimate(current, toolSpecs)
-        : estimatedTokens;
 
       let result = null;
-      for await (const ev of this.#router.stream(
-        { messages: current.messages, tools: toolSpecs, signal, localOnly: current.localOnly },
-        { estimatedTokens: predicted },
-      )) {
-        if (ev.type === 'done') { result = ev.result; break; }
-        if (ev.type === 'usage') {
-          // Every response says exactly how wrong the estimate was. Ignoring
-          // that would be choosing to stay wrong.
-          this.#estimator?.observe({ predicted, actual: ev.usage.prompt_tokens });
+      let recovered = false;
+      while (result === null) {
+        const predicted = this.#budget
+          ? this.#budget.estimate(current, toolSpecs)
+          : estimatedTokens;
+        try {
+          for await (const ev of this.#router.stream(
+            { messages: current.messages, tools: toolSpecs, signal, localOnly: current.localOnly },
+            { estimatedTokens: predicted },
+          )) {
+            if (ev.type === 'done') { result = ev.result; break; }
+            if (ev.type === 'usage') {
+              // Every response says exactly how wrong the estimate was. Ignoring
+              // that would be choosing to stay wrong.
+              const actual = ev.usage.prompt_tokens;
+              this.#estimator?.observe({
+                predicted: this.#estimator.estimate({ messages: current.messages, tools: toolSpecs }), actual,
+              });
+              this.#budget?.measured(current, toolSpecs, actual);
+            }
+            yield ev;
+          }
+        } catch (e) {
+          // Too large for everyone who was asked. The estimate was wrong or the
+          // window unknown, and either way the refusal says where the ceiling
+          // is. Once only: if a shorter conversation is refused too, something
+          // else is the matter and the user should see what.
+          const refusals = (e.attempts ?? []).filter((x) => x.tooLarge);
+          if (recovered || refusals.length === 0 || !this.#budget || !this.#compactor) throw e;
+          recovered = true;
+          for (const { provider } of refusals) this.#budget.noteRefusal(provider, predicted);
+
+          const client = this.#router.eligible({ localOnly: current.localOnly })[0];
+          const shorter = client ? yield* this.#compact(current, toolSpecs, client, signal) : current;
+          if (shorter === current) throw e;
+          current = shorter;
         }
-        yield ev;
       }
+
+      // The window ran out, or the provider's own ceiling was reached.
+      const cutOff = result.finishReason === 'length';
 
       // A model that says nothing has not taken a turn. Recording it would
       // poison the conversation for good; ignoring it silently would look like
@@ -121,8 +124,9 @@ export class Loop {
       current.assistant({ content: result.content, toolCalls: result.toolCalls });
 
       if (result.toolCalls.length === 0) {
+        // Half an answer is not a finished task, however much of it there is.
         yield {
-          type: 'done', reason: 'finished', turns: turn, result, conversation: current,
+          type: 'done', reason: cutOff ? 'cut off' : 'finished', turns: turn, result, conversation: current,
         };
         return;
       }
@@ -132,7 +136,7 @@ export class Loop {
       // reject outright and others quietly mishandle.
       for (const call of result.toolCalls) {
         yield { type: 'tool-start', name: call.name, args: call.args };
-        const { ok, content, localOnly } = await this.#runOne(call, signal);
+        const { ok, content, localOnly } = await this.#runOne(call, signal, { cutOff });
         if (localOnly && !current.localOnly) {
           current.restrict();
           yield { type: 'local-only', name: call.name };
@@ -145,14 +149,52 @@ export class Loop {
     yield { type: 'done', reason: 'turn limit', turns: this.#maxTurns, conversation: current };
   }
 
+  // Returns the conversation to carry on with: a shorter one, or the same one
+  // when there was nothing to gain.
+  async *#compact(conversation, toolSpecs, client, signal) {
+    const before = this.#budget.estimate(conversation, toolSpecs);
+    const size = this.#budget.sizer(conversation, toolSpecs);
+    const room = this.#budget.roomFor(client);
+    const goal = this.#budget.goalFor(client);
+    const outcome = await this.#compactor.compact(conversation, {
+      signal,
+      // The summary is itself a request, and carries no tools. Without this the
+      // compactor tries to send one at exactly the moment nothing can be sent.
+      canAfford: (messages) => this.#budget.fits({ messages }, [], client).fits,
+      // What the compacted conversation has to fit inside: the real request,
+      // tool schemas included.
+      targetFits: (messages) => room === null || size(messages) <= room,
+      reached: goal === null ? null : (messages) => size(messages) <= goal,
+    });
+    if (outcome.compacted) {
+      yield {
+        type: 'compacted',
+        conversation: outcome.conversation,
+        before,
+        after: size(outcome.conversation.messages),
+        summarised: outcome.summarised,
+        mechanical: Boolean(outcome.mechanical),
+        reason: outcome.reason ?? null,
+      };
+    } else if (!outcome.quiet) {
+      yield { type: 'compact-skipped', reason: outcome.reason };
+    }
+    return outcome.conversation;
+  }
+
   // Returns { ok, content }. Content always goes back to the model, including
   // every failure: a model told what went wrong usually fixes it, and a model
   // told nothing repeats it.
-  async #runOne(call, signal) {
+  async #runOne(call, signal, { cutOff = false } = {}) {
     signal?.throwIfAborted();
     const fail = (message) => ({ ok: false, content: `Error: ${message}` });
 
     if (!call.valid) {
+      // Told to send the same thing again, it would run out of room again.
+      if (cutOff) {
+        return fail('your reply ran out of room before this call was complete, so nothing was run. '
+          + 'Do it in smaller steps: write a short file first, then add to it with edit.');
+      }
       // The arguments were not JSON. Saying so is the cheapest recovery.
       return fail(`arguments were not valid JSON (${call.error}). Send them again as a JSON object.`);
     }
@@ -160,6 +202,13 @@ export class Loop {
     const tool = this.#tool(call.name);
     if (!tool) {
       return fail(`there is no tool called ${call.name}. Available: ${this.#tools.map((t) => t.name).join(', ')}`);
+    }
+
+    // Copied from a shortened call earlier in the conversation. Running it would
+    // put the placeholder where the content should be.
+    if (tool.mutates && isElided(call.arguments)) {
+      return fail('these arguments contain a "characters elided by compaction" placeholder, not real content. '
+        + 'Read the file if you need what it stood for, then send the full text.');
     }
 
     // Asked first, because afterwards the conversation could not be sent on.

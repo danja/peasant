@@ -202,9 +202,10 @@ export class ProviderClient {
   #classify(status, detail) {
     const kind = classify(status);
     if (kind !== 'bad-request' || !detail) return kind;
-    return this.profile.unavailableWhen.some((re) => re.test(detail))
-      ? 'provider-unavailable'
-      : kind;
+    if (this.profile.unavailableWhen.some((re) => re.test(detail))) return 'provider-unavailable';
+    // And some answer 400 to a request that is merely too long, which a larger
+    // window would accept and a shorter conversation would fix.
+    return this.profile.tooLargeWhen.some((re) => re.test(detail)) ? 'too-large' : kind;
   }
 
   async #post(body, signal) {

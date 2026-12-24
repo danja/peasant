@@ -17,12 +17,18 @@ export function makeLoop({ router, policy, prompt, root, budget, compactor, esti
   });
 }
 
-export async function runTurn(term, loop, conversation, { signal, router, onEvent }) {
+// `adopt` is called with the conversation each time compaction replaces it. The
+// return value cannot do that job: an interrupt or an error means there is none,
+// and the caller would save the conversation as it stood before compaction,
+// losing every step since.
+export async function runTurn(term, loop, conversation, { signal, router, onEvent, adopt }) {
   const printer = new EventPrinter(term);
   let last = null;
+  let live = conversation;
 
   try {
     for await (const ev of loop.run(conversation, { signal })) {
+      if (ev.type === 'compacted') { live = ev.conversation; adopt?.(live); }
       printer.handle(ev);
       onEvent?.(ev);
       if (ev.type === 'done') last = ev;
@@ -31,7 +37,7 @@ export async function runTurn(term, loop, conversation, { signal, router, onEven
     // An interrupt mid-turn can leave tool calls unanswered, and a conversation
     // in that state refuses every later message. Without this, one Ctrl-C would
     // cost the whole session instead of one request.
-    const abandoned = conversation.abandonPending();
+    const abandoned = live.abandonPending();
     if (abandoned > 0) {
       term.endLine();
       term.line(term.paint(`  ${abandoned} tool call${abandoned === 1 ? '' : 's'} abandoned`, 'grey'));
@@ -48,7 +54,5 @@ export async function runTurn(term, loop, conversation, { signal, router, onEven
     term.error(term.paint(`  ${name} withdrawn for this session: ${why}`, 'yellow'));
   }
 
-  // Compaction builds a new conversation, so the caller has to adopt it or the
-  // compaction is silently discarded and the next turn is just as large.
-  return { done: last, conversation: last?.conversation ?? conversation };
+  return { done: last, conversation: live };
 }
