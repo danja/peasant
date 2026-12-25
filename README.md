@@ -208,9 +208,10 @@ Nearly 12% of a per-minute budget before a word is said. So:
 - `grep` returns matching *lines*, not matching files, because "it is in these
   twelve files" costs a second round trip;
 - the conversation is compacted when it passes a fraction of whichever limit
-  binds — the rate limit or the context window, whichever is smaller. Old tool
-  results are shortened first, and a summary is asked for only if that is not
-  enough;
+  binds — the rate limit or the context window, whichever is smaller. Where
+  the window binds, the model writes notes first, with everything still in view.
+  Where the rate limit does, old tool results are shortened, and a summary is asked
+  for only if that is not enough;
 - the token estimator starts from measured constants (code is **twice** as dense
   as prose) and then calibrates against `usage.prompt_tokens` on every response.
   In a live session it settled at a 0.90 correction after sixteen responses.

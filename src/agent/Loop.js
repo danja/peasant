@@ -165,6 +165,7 @@ export class Loop {
       // tool schemas included.
       targetFits: (messages) => room === null || size(messages) <= room,
       reached: goal === null ? null : (messages) => size(messages) <= goal,
+      notes: this.#budget.notesFor(conversation, toolSpecs, client),
     });
     if (outcome.compacted) {
       yield {

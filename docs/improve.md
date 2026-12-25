@@ -278,18 +278,19 @@ long task can fill the window. The measurements are in
 
 ### 7.3 Measure before building
 
-These need H1 from phase 5.
+These use H1 from phase 5.
 
 - [ ] **Drop "Token budget is tight" when the window is the limit** (H2).
 - [ ] **Investigate in a separate conversation.** A read-only helper would read many
       files and return a short answer, leaving the main window clear. The server
       here runs one conversation at a time, so switching may cost the 13 seconds
       above each way.
-- [ ] **Summarise from the whole conversation.** The summary now sees only the first
-      lines of each tool result, so the notes hold headings and not findings. With
-      a window to spare, asking for notes at the end of the existing conversation
-      would show it everything, and a local server would reuse what it has already
-      processed. It would have to send the tools too, and the model might call one.
+- [x] **Take notes from the full text before shortening it** (2026-12-24). The
+      `tariff` task in a 12,000 token window went from 4 of 11 to 10 of 10. See
+      `docs/entries/2026-12-24_claude_measuring-compaction.md`.
+- [ ] **The same for providers limited by tokens a minute.** They still lose what was
+      read. Asking for notes costs them a whole request, so it has to be measured
+      there first.
 - [ ] **Reset with a handoff file** (H3), against the improved compactor.
 
 Shortening the prompt or tool descriptions further is not worth it at this size:
@@ -320,6 +321,6 @@ Made by Danny on 2026-12-22:
 
 ## Where to start
 
-DIM is connected, and `/recall` and `/todo` work. Phases 7.1 and 7.2 are
-done. H1 is next: 7.3, and everything still to be claimed about DIM's
-usefulness, depends on it.
+DIM is connected, and `/recall` and `/todo` work. Phases 7.1 and 7.2 are done, and
+so are H1 and note-taking. Next is phase 4's `/task` and `/note`, or H2, which H1 can
+now answer. Whether DIM helps needs the script to connect to it first.

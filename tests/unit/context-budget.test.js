@@ -607,6 +607,74 @@ test('the goal is well below the trigger, wherever the trigger is', () => {
   assert.equal(b.goalFor(clientWith()), null);
 });
 
+// --- notes from the whole conversation --------------------------------------
+
+// What Loop passes for a client whose window is the limit.
+function windowed(c, contextWindow, tools = [{ type: 'function', function: { name: 'read', parameters: {} } }]) {
+  const b = budget();
+  const client = clientWith({ contextWindow });
+  const size = b.sizer(c, tools);
+  return {
+    targetFits: (m) => size(m) <= b.roomFor(client),
+    reached: (m) => size(m) <= b.goalFor(client),
+    notes: b.notesFor(c, tools, client),
+  };
+}
+
+test('notes are asked for with everything read still in view', async (t) => {
+  // The transcript a summary works from holds only the first lines of a result,
+  // so whatever was learned further down was lost and had to be read again.
+  const { fake, compactor } = await compactorWith(t, 'line is 3 in f3.js');
+  const c = longTask(8);
+  const options = windowed(c, 30000);
+  const { conversation, compacted, mechanical } = await compactor.compact(c, options);
+  assert.equal(compacted, true);
+  assert.equal(mechanical, undefined);
+  assert.equal(fake.requests.length, 1);
+
+  const sent = fake.lastRequest.body;
+  assert.deepEqual(sent.messages.slice(0, -1), JSON.parse(JSON.stringify(c.messages)), 'the conversation as it stood, so a server can reuse it');
+  assert.equal(sent.messages.at(-1).role, 'user');
+  assert.deepEqual(sent.tools, options.notes.tools, 'and the same tools, for the same reason');
+
+  assert.equal(conversation.messages[1].content, REQUEST, 'the request first');
+  assert.match(conversation.messages[2].content, /under way.*line is 3 in f3\.js/s, 'then how far it has got');
+  assert.ok(options.reached(conversation.messages));
+  assertSendable(conversation.messages);
+});
+
+test('when the last result makes it too big, notes are taken from what came before', async (t) => {
+  const { fake, compactor } = await compactorWith(t, 'the notes');
+  const c = longTask(6);
+  c.assistant({ toolCalls: [{ id: 'big', name: 'read', arguments: '{}' }] });
+  c.toolResult('big', `big.js\n${'const big = 1;\n'.repeat(900)}`);
+  const { conversation } = await compactor.compact(c, windowed(c, 24000));
+  assert.equal(fake.requests.length, 1);
+  assert.equal(fake.lastRequest.body.messages.length, c.length - 2 + 1);
+  assert.equal(conversation.messages.at(-1).content, c.messages.at(-1).content, 'and the new result is kept whole');
+});
+
+test('no notes are asked for where tokens a minute are what bind', () => {
+  const b = budget();
+  const c = longTask(3);
+  assert.equal(b.notesFor(c, [], clientWith({ limitTokens: 8000, contextWindow: 131072 })), null);
+  assert.equal(b.notesFor(c, [], clientWith({ limitTokens: 8000 })), null);
+  assert.equal(b.notesFor(c, [], clientWith()), null);
+  assert.ok(b.notesFor(c, [], clientWith({ limitTokens: 625000, contextWindow: 131072 })));
+});
+
+test('a model that calls a tool instead of writing notes costs nothing but the try', async (t) => {
+  const { fake, compactor } = await compactorWith(t);
+  fake.respond({ sse: frameChunks([{ choices: [{ index: 0, delta: { tool_calls: [
+    { index: 0, id: 'x', function: { name: 'read', arguments: '{}' } },
+  ] }, finish_reason: 'tool_calls' }] }]) });
+  const c = longTask(8);
+  const { conversation, compacted } = await compactor.compact(c, windowed(c, 24000));
+  assert.equal(compacted, true);
+  assert.equal(conversation.length, c.length, 'old results are shortened, as before');
+  assertSendable(conversation.messages);
+});
+
 // --- the provider's own count -----------------------------------------------
 
 test('a counted request is known exactly, and only what follows is estimated', () => {

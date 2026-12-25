@@ -75,11 +75,16 @@ async function drive(task, root, env, { term, signal, stop, trace }) {
   const send = ctx.router.stream.bind(ctx.router);
   ctx.router.stream = async function* counted(request, options) {
     n.requests++;
-    if (!request.tools) n.summaries++;
+    if (request.temperature === 0) n.summaries++;
     for await (const ev of send(request, options)) {
       if (ev.type === 'done') {
         const usage = ev.result.usage;
         if (!usage) throw new Error(`${ev.result.provider} reported no token usage, so there is nothing to measure`);
+        if (trace && request.temperature === 0) {
+          const { content, finishReason, toolCalls } = ev.result;
+          trace(`  ${n.turns} asked for notes: ${usage.prompt_tokens} in, ${usage.prompt_tokens_details?.cached_tokens ?? 0} reused, `
+            + `${usage.completion_tokens} out, ${finishReason}, ${toolCalls.length} tool calls\n${content.replace(/^/gm, '    > ')}`);
+        }
         n.input += usage.prompt_tokens;
         n.cached += usage.prompt_tokens_details?.cached_tokens ?? 0;
         n.output += usage.completion_tokens;

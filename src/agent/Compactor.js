@@ -14,7 +14,7 @@
 // ContextBudget.split does the second. This does the asking.
 
 import { Conversation } from './Conversation.js';
-import { ContextBudget } from './ContextBudget.js';
+import { ContextBudget, DROPPED, isRequest, NOTES } from './ContextBudget.js';
 import { elide, elisionOrder, shortenArguments } from './elide.js';
 import { DEFAULTS } from '../config/preferences.js';
 
@@ -43,6 +43,28 @@ function instruction(words) {
   ].join('\n');
 }
 
+// Asked at the end of the conversation itself, where the model can still see
+// everything it read. The summary above works from a transcript holding only the
+// first lines of each result, so what was learned from one is lost unless the
+// model happened to say it. Measured: a task needing ten documents, in a window
+// that holds five, was finished 4 times in 11 without this.
+function notesInstruction(words) {
+  return [
+    'Pause the task. The conversation above is about to be removed to free space, and',
+    'these notes are all you will have of it. Do not call any tool; reply with the',
+    'notes only.',
+    '',
+    'Write down what you need so that nothing has to be read again:',
+    '- from each file or result: the facts the task depends on, with exact values,',
+    '  names, signatures and conditions. Write the fact itself, not where to find it.',
+    '- everything still needed from any earlier notes above, copied in full.',
+    '- what has been done, which files were changed and how, and the next step.',
+    '',
+    'Leave out whatever has no bearing on the task.',
+    `Use at most ${words} words.`,
+  ].join('\n');
+}
+
 // Words per token, roughly, for turning a token budget into a word budget.
 const WORDS_PER_TOKEN = 0.75;
 
@@ -50,6 +72,10 @@ const WORDS_PER_TOKEN = 0.75;
 // are full of paths, which cost several tokens a word, and a model that
 // reasons first spends from the same allowance.
 const SUMMARY_SLACK = 3;
+
+// Bounds on the length asked for in notes. Beyond the upper one a slow local
+// model spends longer writing them than it saves.
+const NOTES_WORDS = Object.freeze({ min: 60, max: 1000 });
 
 export class Compactor {
   #router;
@@ -86,7 +112,7 @@ export class Compactor {
   // over budget is exactly the moment a summary cannot be sent either. So when
   // the summary is unaffordable -- or fails, or comes back empty -- there is a
   // mechanical fallback that costs nothing and always makes progress.
-  async compact(conversation, { signal, keepRecent = this.#keepRecent, canAfford = null, targetFits = null, reached = null } = {}) {
+  async compact(conversation, { signal, keepRecent = this.#keepRecent, canAfford = null, targetFits = null, reached = null, notes = null } = {}) {
     const messages = conversation.messages;
     const { system, older, request, recent } = ContextBudget.split(messages, { keepRecent, within: reached });
 
@@ -114,9 +140,15 @@ export class Compactor {
       system, body: messages.slice(system.length), before, why, targetFits, reached,
     });
 
+    if (notes) {
+      const noted = await this.#withNotes(conversation, { notes, system, keepRecent, before, targetFits, reached, signal });
+      if (noted) return noted;
+    }
+
     // Old tool results are most of what a session holds, and a summary would see
     // only their first lines anyway. If shortening them is enough, nothing the
-    // user or the model said is lost, and no request is spent.
+    // user or the model said is lost, and no request is spent. What the results
+    // *said* is lost, which is why notes come first where they are affordable.
     if (reached) {
       const body = messages.slice(system.length);
       const shortened = shortenUntil(body, (m) => reached([...system, ...m]));
@@ -149,16 +181,7 @@ export class Compactor {
       return mechanical('the model returned an empty summary');
     }
 
-    // The acknowledgement is there only to keep turns alternating, so it goes
-    // in only when a user message follows.
-    const kept = [...request, ...recent];
-    const rebuilt = Conversation.fromJSON([
-      ...system,
-      { role: 'user', content: `Notes from earlier in this session:\n\n${summary}` },
-      ...(kept[0].role === 'user' ? [{ role: 'assistant', content: 'Understood. Continuing from those notes.' }] : []),
-      ...kept,
-    ], { localOnly: conversation.localOnly });
-
+    const rebuilt = rebuild(conversation, { system, notes: summary, request, recent });
     const after = this.#estimator.estimate({ messages: rebuilt.messages });
 
     // A summary longer than what it replaced is worse than no compaction at
@@ -185,6 +208,48 @@ export class Compactor {
       why: 'the recent messages alone did not fit',
     });
     return shorter.compacted ? { ...shorter, summarised: older.length } : outcome;
+  }
+
+  // Compaction from notes the model writes with everything still in view. null
+  // when that did not work out, and the caller goes on to the other ways.
+  async #withNotes(conversation, { notes, system, keepRecent, before, targetFits, reached, signal }) {
+    const messages = conversation.messages;
+    const words = Math.round(Math.min(NOTES_WORDS.max, Math.max(NOTES_WORDS.min, notes.keepTokens * WORDS_PER_TOKEN)));
+    const ask = { role: 'user', content: notesInstruction(words) };
+
+    // The last exchange is kept whatever happens, so when everything does not
+    // fit it is the one to leave out. Both are beginnings of what was last sent,
+    // which is what lets a server reuse its work.
+    const lastExchange = ContextBudget.exchangeStart(messages, messages.length - 1);
+    const seen = [messages, messages.slice(0, lastExchange)]
+      .map((m) => [...m, ask])
+      .find((m) => m.length > system.length + 1 && notes.fits(m));
+    if (!seen) return null;
+
+    let text;
+    try {
+      text = await this.#collect({
+        messages: seen,
+        // Not wanted, but a request without them begins differently and none of
+        // it could be reused.
+        tools: notes.tools,
+        maxTokens: Math.min(notes.replyTokens, Math.ceil(words / WORDS_PER_TOKEN) * SUMMARY_SLACK),
+        signal,
+        localOnly: conversation.localOnly,
+      }, notes.size(seen));
+    } catch (e) {
+      if (e?.name === 'AbortError' || signal?.aborted) throw e;
+      return null;
+    }
+    if (text.trim() === '') return null;
+
+    const within = reached && ((m) => reached([...m, { role: 'user', content: text }]));
+    const { older, request, recent } = ContextBudget.split(messages, { keepRecent, within });
+    if (older.length === 0) return null;
+    const rebuilt = rebuild(conversation, { system, notes: text, request, recent });
+    const after = this.#estimator.estimate({ messages: rebuilt.messages });
+    if (after >= before || (targetFits && !targetFits(rebuilt.messages))) return null;
+    return { conversation: rebuilt, compacted: true, before, after, saved: before - after, summarised: older.length };
   }
 
   // Compaction with no model call: deterministic, free, and always available.
@@ -225,7 +290,7 @@ export class Compactor {
     // else is left to go. Starting the task again beats being unable to.
     const last = elided.at(-1);
     const answered = last.role === 'assistant' && !last.tool_calls;
-    const asked = answered ? -1 : elided.findLastIndex((m) => m.role === 'user');
+    const asked = answered ? -1 : elided.findLastIndex(isRequest);
     const request = asked === -1 ? [] : [elided[asked]];
     let earlier = asked === -1 ? [] : elided.slice(0, asked);
     let since = elided.slice(asked + 1);
@@ -234,7 +299,7 @@ export class Compactor {
     const assemble = () => [
       ...system,
       ...(dropped > 0
-        ? [{ role: 'user', content: `[${dropped} earlier messages dropped to fit the token budget]` }]
+        ? [{ role: 'user', content: `[${dropped} ${DROPPED}]` }]
         : []),
       ...earlier, ...request, ...since,
     ];
@@ -280,17 +345,20 @@ export class Compactor {
     // The summary request carries no tools: they are the largest single item in
     // a normal request, measured at 738 tokens, and a summary has no use for
     // them.
-    let content = '';
-    let cutOff = false;
-    for await (const ev of this.#router.stream({
+    return this.#collect({
       messages: [
         { role: 'user', content: `${instruction(words)}\n\n---\n\n${transcript}` },
       ],
       maxTokens: Math.ceil(words / WORDS_PER_TOKEN) * SUMMARY_SLACK,
-      temperature: 0,
       signal,
       localOnly,
-    }, { estimatedTokens: this.#estimator.estimate({ messages: [{ role: 'user', content: transcript }] }) })) {
+    }, this.#estimator.estimate({ messages: [{ role: 'user', content: transcript }] }));
+  }
+
+  async #collect(request, estimatedTokens) {
+    let content = '';
+    let cutOff = false;
+    for await (const ev of this.#router.stream({ ...request, temperature: 0 }, { estimatedTokens })) {
       if (ev.type !== 'done') continue;
       content = ev.result.content;
       cutOff = ev.result.finishReason === 'length';
@@ -300,6 +368,25 @@ export class Compactor {
     const whole = content.slice(0, Math.max(0, content.lastIndexOf('\n')));
     return whole.trim() === '' ? '' : `${whole}\n[these notes were cut short]`;
   }
+}
+
+// A request still being worked on goes before the notes. After them it reads as
+// a new one, and a model with every document already in its notes was seen to
+// start reading them again because the request said to.
+//
+// Otherwise the notes come first, with an acknowledgement when a user message
+// follows, to keep turns alternating.
+function rebuild(conversation, { system, notes, request, recent }) {
+  const middle = request.length > 0
+    ? [...request, {
+      role: 'user',
+      content: `${NOTES}. The task above is under way: carry on from here, and do not repeat what these say is done.\n\n${notes}`,
+    }]
+    : [
+      { role: 'user', content: `${NOTES}:\n\n${notes}` },
+      ...(recent[0].role === 'user' ? [{ role: 'assistant', content: 'Understood. Continuing from those notes.' }] : []),
+    ];
+  return Conversation.fromJSON([...system, ...middle, ...recent], { localOnly: conversation.localOnly });
 }
 
 // Shortens one message at a time until `enough` says to stop, never touching the

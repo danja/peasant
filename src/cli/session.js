@@ -227,7 +227,9 @@ export async function session(term, env, { allowAll, resume = null }) {
           return true;
         }
         case '/compact': {
-          const outcome = await ctx.compactor.compact(conversation, { signal });
+          const [client] = ctx.router.eligible({ localOnly: conversation.localOnly });
+          const notes = client ? ctx.budget.notesFor(conversation, specs(ctx.tools), client) : null;
+          const outcome = await ctx.compactor.compact(conversation, { signal, notes });
           if (outcome.compacted) {
             conversation = outcome.conversation;
             record.reset(conversation.messages);

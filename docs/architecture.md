@@ -84,9 +84,12 @@ by construction, not by a counter bolted on afterwards: tool results truncated
 with a head/tail window and a byte count, file reads offset-and-limited by
 default, `grep` returning matches rather than whole files, compaction triggered
 on a fraction of the *model's* context rather than a fixed number. Compaction
-first shortens old tool results, the stale and oldest first. If that is not
-enough it summarises the older part of the conversation and replaces it, keeping
-the system prompt, the user's latest request and the most recent turns verbatim.
+replaces the older part of the conversation with notes, keeping the system prompt,
+the user's latest request and the most recent turns verbatim. Where the window is
+the limit, the model writes the notes at the end of the existing conversation,
+while it can still see what it read. Where tokens a minute are the limit, that
+would cost too much: old tool results are shortened first, and a summary of what
+is left is asked for only if that is not enough.
 It cuts to half the size that triggered it, because every change to what was
 already sent makes a local server process the whole conversation again. Size is
 taken from the provider's own count of the last request, plus an estimate of what

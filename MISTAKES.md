@@ -2,6 +2,20 @@
 
 Newest first. What happened, the root cause, and what now prevents it.
 
+## 2026-12-24: shortening results threw away what had been learned
+
+**What happened.** Phase 7.2 shortened old tool results without asking for a
+summary. In a task that outgrew its window the model then read everything again,
+and 7 runs of 11 ran out of turns having written nothing.
+
+**Root cause.** The argument for it was that a summary saw only the first lines of
+each result, so shortening lost no more. That compared two ways of losing the
+same thing and called it safe. It was tried on a task whose answers a search
+could find again, which hid the loss.
+
+**Prevention.** `bin/measure-task.js` has a task that cannot be done without what
+was read earlier, and CLAUDE.md asks for it before and after any change here.
+
 ## 2026-12-24: compaction forgot the task it was in the middle of
 
 **What happened.** In one long task, compaction kept none of the recent messages

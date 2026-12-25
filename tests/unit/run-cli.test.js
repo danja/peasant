@@ -88,7 +88,9 @@ test('a run that fails after compacting saves the steps taken since', async (t) 
     delta: { tool_calls: [{ index: 0, id, function: { name: 'read', arguments: '{"path":"a.txt"}' } }] },
     finish_reason: 'tool_calls',
   }] }] });
-  for (const id of ['one', 'two', 'three', 'later']) provider.respond(call(id));
+  for (const id of ['one', 'two']) provider.respond(call(id));
+  provider.respond({ chunks: textChunks('the notes') });
+  provider.respond(call('later'));
   provider.respond({ status: 400, json: { error: { message: 'boom' } } });
 
   const result = await invoke(['run', '--read-only', 'look'], { env: { OLLAMA_CONTEXT_LENGTH: '6000' } });
@@ -97,7 +99,7 @@ test('a run that fails after compacting saves the steps taken since', async (t) 
   const dir = path.join(home, 'sessions');
   const [file] = await readdir(dir);
   const last = (await readFile(path.join(dir, file), 'utf8')).trim().split('\n').at(-1);
-  assert.match(last, /"tool_call_id":"later"/);
+  assert.ok(last.includes('"tool_call_id":"later"'), last.slice(0, 200));
 });
 
 test('run returns exit 1 after two empty replies', async (t) => {

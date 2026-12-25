@@ -16,6 +16,17 @@ import { DEFAULTS } from '../config/preferences.js';
 // Declared once, in src/config/preferences.js, with the reason for its value.
 const KEEP_RECENT = DEFAULTS.keepRecent;
 
+// How much of a compacted conversation may be notes. The rest is for the latest
+// steps, which are worth more word for word.
+const NOTES_SHARE = 0.25;
+
+// How a message peasant wrote in the user's place begins. They have to be told
+// apart from the user's own words, which are what must survive compaction.
+export const NOTES = 'Notes from earlier in this session';
+export const DROPPED = 'earlier messages dropped to fit the token budget';
+
+const isRequest = (m) => m.role === 'user' && !String(m.content).startsWith(NOTES) && !String(m.content).includes(DROPPED);
+
 export class ContextBudget {
   #estimator;
   #compactAt;
@@ -62,6 +73,28 @@ export class ContextBudget {
     const limit = this.limitFor(client);
     const window = this.#windowFor(client);
     return window === null ? limit : Math.min(limit, Math.floor(window * (1 - this.#replyReserve)));
+  }
+
+  // What the compactor needs to ask for notes from the whole conversation, or
+  // null when that is not affordable.
+  //
+  // Only where the window is what binds. There, resending everything costs
+  // nothing that is counted, and a local server has already processed it. Where
+  // tokens a minute bind it would spend most of a minute's budget on itself.
+  notesFor(conversation, tools, client) {
+    const window = this.#windowFor(client);
+    if (window === null || this.limitFor(client) !== window) return null;
+    const size = this.sizer(conversation, tools);
+    const room = this.roomFor(client);
+    return {
+      tools,
+      size,
+      fits: (messages) => size(messages) <= room,
+      // The notes come out of the reserve while being written, and out of the
+      // goal ever after.
+      replyTokens: Math.floor(window - room),
+      keepTokens: Math.floor(this.goalFor(client) * NOTES_SHARE),
+    };
   }
 
   // Accepts a Conversation or anything with a `messages` array, so a
@@ -182,7 +215,7 @@ export class ContextBudget {
 
     const older = rest.slice(0, boundary);
     const recent = rest.slice(boundary);
-    const request = recent.some((m) => m.role === 'user') ? [] : older.filter((m) => m.role === 'user').slice(-1);
+    const request = recent.some(isRequest) ? [] : older.filter(isRequest).slice(-1);
 
     // Already as short as this makes it, so there is nothing to summarise.
     if (older.length === request.length) return { system, older: [], request: [], recent: rest };
@@ -190,4 +223,4 @@ export class ContextBudget {
   }
 }
 
-export { KEEP_RECENT };
+export { KEEP_RECENT, isRequest };
