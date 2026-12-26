@@ -9,6 +9,9 @@ import { StdioTransport } from './StdioTransport.js';
 import { HttpTransport } from './HttpTransport.js';
 import { DEFAULTS } from '../config/preferences.js';
 
+const BACKEND_FAILURE = /broken pipe|connection reset|connection refused|cannot connect to REAPER/i;
+const TRANSPORT_FAILURE = /\bepipe\b|connection is closed|closed the connection|process is not running|fetch failed|HTTP (404|410)\b/i;
+
 const PROTOCOL_VERSION = '2025-06-18';
 
 export class McpClient {
@@ -17,6 +20,9 @@ export class McpClient {
   #rpc = null;
   #serverInfo = null;
   #tools = [];
+  #fresh;
+  #timeoutMs;
+  #disconnected = false;
 
   constructor({ name, transport }) {
     this.#name = name;
@@ -41,7 +47,9 @@ export class McpClient {
       ? new StdioTransport({ command: config.command, args: config.args ?? [], env: config.env ?? {}, cwd })
       : new HttpTransport({ url: config.url, headers: config.headers ?? {}, fetch: fetchImpl });
 
-    return new McpClient({ name, transport });
+    const client = new McpClient({ name, transport });
+    client.#fresh = () => McpClient.fromConfig(name, config, { cwd, fetch: fetchImpl });
+    return client;
   }
 
   get name() { return this.#name; }
@@ -50,6 +58,7 @@ export class McpClient {
   get transport() { return this.#transport; }
 
   async connect({ signal, timeoutMs = DEFAULTS.mcpConnectTimeoutMs } = {}) {
+    this.#timeoutMs = timeoutMs;
     await this.#transport.start();
     this.#rpc = new JsonRpc({ transport: this.#transport, timeoutMs });
 
@@ -85,11 +94,78 @@ export class McpClient {
     return collected;
   }
 
+  // Adapters and permission decisions refer to the original declarations.
+  // Never run a changed tool under an old readOnlyHint or input schema.
+  #check(tools) {
+    if (JSON.stringify(tools) !== JSON.stringify(this.#tools)) {
+      this.#disconnected = true;
+      throw new Error('MCP tool declarations changed. Restart Peasant to refresh permissions and schemas.');
+    }
+  }
+
+  async #reconnect(signal) {
+    this.#disconnected = true;
+    signal?.throwIfAborted();
+    const next = this.#fresh();
+    try {
+      await next.connect({ signal, timeoutMs: this.#timeoutMs });
+      this.#check(next.tools);
+    } catch (error) {
+      await next.close().catch(() => {});
+      throw error;
+    }
+    await this.close().catch(() => {});
+    this.#transport = next.#transport;
+    this.#rpc = next.#rpc;
+    this.#serverInfo = next.serverInfo;
+    this.#disconnected = false;
+  }
+
+  async revalidate({ signal } = {}) {
+    if (this.#disconnected && this.#fresh) return this.#reconnect(signal);
+    let tools;
+    try {
+      tools = await this.#listTools({ signal, timeoutMs: this.#timeoutMs });
+    } catch (error) {
+      if (!this.#fresh || signal?.aborted) throw error;
+      return this.#reconnect(signal);
+    }
+    this.#check(tools);
+  }
+
   async callTool(name, args, { signal, timeoutMs = 120_000 } = {}) {
-    const result = await this.#rpc.request('tools/call', {
-      name,
-      arguments: args ?? {},
-    }, { signal, timeoutMs });
+    if (this.#disconnected) {
+      if (!this.#fresh) throw new Error('Restart Peasant to refresh MCP declarations.');
+      await this.#reconnect(signal);
+    }
+    let result;
+    try {
+      result = await this.#rpc.request('tools/call', {
+        name, arguments: args ?? {},
+      }, { signal, timeoutMs });
+      // Some bridges return a successful RPC containing a failed backend call.
+      let data = result?.structuredContent;
+      if (!data && result?.content?.[0]?.type === 'text') {
+        const text = result.content[0].text;
+        if (BACKEND_FAILURE.test(text)) {
+          try { data = JSON.parse(text); } catch { /* plain text */ }
+        }
+      }
+      const failure = data?.success === false ? data.error : result?.isError ? renderContent(result.content ?? []) : '';
+      if (BACKEND_FAILURE.test(failure)) throw new Error(failure);
+    } catch (error) {
+      if (!this.#fresh || signal?.aborted) throw error;
+      if (!TRANSPORT_FAILURE.test(error.message) && !BACKEND_FAILURE.test(error.message)) throw error;
+      // The server might have committed a write before the reply was lost.
+      let status = 'Reconnected to MCP. Backend availability is unverified.';
+      try {
+        await this.#reconnect(signal);
+      } catch (recovery) {
+        signal?.throwIfAborted();
+        status = `Reconnect failed: ${recovery.message}.`;
+      }
+      throw new Error(`${error.message}. ${status} Call was not replayed. Check state with a read before retrying.`);
+    }
 
     // MCP reports a tool's own failure in the result rather than as a protocol
     // error, which is right: the call succeeded, the tool did not.

@@ -236,7 +236,14 @@ test('a server that exits at once is reported, and peasant carries on', async (t
 
 test('servers that never answer cost one timeout between them, and are let go', async (t) => {
   let open = 0;
-  const silent = http.createServer(() => {}).on('connection', (c) => { open++; c.on('close', () => { open--; }); });
+  // Node's fetch pool may replace an aborted socket with an idle one.
+  // Count only sockets that actually received a request.
+  let received = 0;
+  const silent = http.createServer((req) => {
+    received++;
+    open++;
+    req.socket.once('close', () => { open--; });
+  });
   await new Promise((r) => silent.listen(0, '127.0.0.1', r));
   t.after(() => { silent.closeAllConnections(); silent.close(); });
   const url = `http://127.0.0.1:${silent.address().port}/mcp`;
@@ -249,5 +256,6 @@ test('servers that never answer cost one timeout between them, and are let go', 
   assert.deepEqual(failed.map((f) => f.name), ['a', 'b', 'c'], 'in the configured order');
   assert.ok(took < 1500, `took ${took} ms: one after another`);
   await new Promise((r) => setTimeout(r, 50));
+  assert.equal(received, 3);
   assert.equal(open, 0, 'a request given up on is still holding its connection');
 });

@@ -113,7 +113,7 @@ export class HttpTransport {
     if (this.#sessionId) {
       try {
         await this.#fetch(this.#url, {
-          method: 'DELETE',
+          method: 'DELETE', signal: AbortSignal.timeout(2000),
           headers: { 'mcp-session-id': this.#sessionId, ...this.#headers },
         });
       } catch { /* the session ends when we stop talking either way */ }

@@ -35,15 +35,24 @@ const COMMANDS = {
   '/exit': 'leave',
 };
 
-export async function session(term, env, { allowAll, resume = null }) {
-  const ctx = await build(term, env, { allowAll });
+export async function session(term, env, { allowAll, selected, resume = null }) {
+  const ctx = await build(term, env, { allowAll, selected });
+  try {
+    return await interact(term, env, ctx, resume);
+  } finally {
+    await closeServers(ctx.mcpClients);
+    await ctx.closeResources?.();
+  }
+}
+
+async function interact(term, env, ctx, resume) {
   if (!assertCanAsk(term, ctx.policy, ctx.prompt)) return 64;
 
   const loop = makeLoop(ctx);
   const store = Store.open({ env });
   const custom = loadCommands({ env, root: ctx.root });
 
-  let conversation = fresh(ctx.root, ctx.context);
+  let conversation = fresh(ctx);
   let turns = 0;
   let record = null;
   let known = 0;
@@ -62,7 +71,7 @@ export async function session(term, env, { allowAll, resume = null }) {
         // with no instructions at all.
         const restored = messages[0]?.role === 'system'
           ? messages
-          : [{ role: 'system', content: systemPrompt({ root: ctx.root, context: ctx.context }) }, ...messages];
+          : [{ role: 'system', content: systemPrompt(ctx) }, ...messages];
         conversation = Conversation.fromJSON(restored, { localOnly });
         // An interrupted session can have been saved mid-turn, with tool calls
         // that were never answered. Resuming into that state would refuse every
@@ -148,7 +157,7 @@ export async function session(term, env, { allowAll, resume = null }) {
           ctx.context = renderContext(reloaded.found);
           ctx.contextFiles = reloaded;
 
-          conversation = fresh(ctx.root, ctx.context);
+          conversation = fresh(ctx);
           turns = 0;
           checkpoint = null;
           record = store.create({ root: ctx.root, keep: ctx.prefs.keepSessions });
@@ -175,13 +184,14 @@ export async function session(term, env, { allowAll, resume = null }) {
         }
         case '/tools': {
           const builtin = ctx.tools.filter((x) => !x.external);
-          const external = ctx.tools.filter((x) => x.external);
+          const external = ctx.mcpTools.filter(t => ctx.isActive?.(t.server) ?? true);
+          if (ctx.services?.length) term.line('  automatic MCP: ' + ctx.services.join(', '));
           term.line(term.paint(`  ${builtin.map((x) => x.name).join(', ')}`, 'grey'));
           for (const t of external) {
             term.line(`  ${term.paint(t.name, 'cyan')}`
               + term.paint(t.mutates ? '  (asks first)' : '', 'yellow'));
           }
-          if (external.length === 0) {
+          if (external.length === 0 && !ctx.services?.length) {
             term.line(term.paint('  no MCP servers connected; "peasant mcp" explains how', 'grey'));
           }
           return true;
@@ -274,13 +284,12 @@ export async function session(term, env, { allowAll, resume = null }) {
     return true;
   });
 
-  await closeServers(ctx.mcpClients);
   term.line(term.paint('bye', 'grey'));
   return 0;
 }
 
-function fresh(root, context) {
-  return new Conversation({ system: systemPrompt({ root, context }) });
+function fresh({ root, context, mcpTools, services }) {
+  return new Conversation({ system: systemPrompt({ root, context, mcpTools, services }) });
 }
 
 function expandHome(p) {

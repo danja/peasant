@@ -10,6 +10,15 @@
   ],
 
   "mcpServers": {
+    "jiggy": {
+      "_comment": "Enable in your user file. Optional studioBrowser takes an absolute Chrome path.",
+      "url": "http://127.0.0.1:8749/mcp?as=peasant",
+      "integration": "jiggy",
+      "when": ["music", "song", "session.ttl", "MIDI", "audio stems", "RPP"],
+      "pin": ["status", "track_add", "clip_add", "transport_play", "transport_stop", "levels_read", "audio_compare", "project_save"],
+      "disabled": true
+    },
+
     "_stdio_example": {
       "_comment": "A local server, spoken to over its stdin and stdout.",
       "command": "npx",
@@ -47,6 +56,8 @@
       ],
       "url": "http://localhost:4110/mcp",
       "headers": { "authorization": "Bearer ${DIM_TOKEN_PEASANT}" },
+      "when": ["dim", "bookmarks", "my notes", "my calendar"],
+      "pin": ["dim_search", "dim_get"],
       "tools": ["dim_search", "dim_get"],
       "localOnly": true,
       "disabled": true

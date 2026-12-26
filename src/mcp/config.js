@@ -79,6 +79,8 @@ export function loadServers(options = {}) {
     }
 
     for (const [name, config] of Object.entries(block)) {
+      // Filter before expanding secrets or prompting for project approvals.
+      if (options.selected && !options.selected.has(name)) continue;
       if (config?.disabled === true) { servers.delete(name); unapproved.delete(name); continue; }
       const refines = config && typeof config === 'object' && !config.command && !config.url;
       // Anything but true or false here would read as "not restricted", which is
@@ -111,6 +113,9 @@ export function loadServers(options = {}) {
     }
   }
 
+  for (const name of options.selected ?? []) {
+    if (!servers.has(name)) problems.push(`MCP server "${name}" is missing or disabled`);
+  }
   return { servers, problems, unapproved };
 }
 
