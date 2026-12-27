@@ -17,9 +17,9 @@ import { adaptAll } from './adapt.js';
 // servers are not started: a caller that forgets fails safe.
 export async function connectServers({
   env = process.env, cwd = process.cwd(), signal, onProgress = () => {},
-  timeoutMs = DEFAULTS.mcpConnectTimeoutMs, grants = null, approve = null,
+  timeoutMs = DEFAULTS.mcpConnectTimeoutMs, grants = null, approve = null, selected = null, definitions, taken,
 } = {}) {
-  const { servers, problems, unapproved } = loadServers({ env, cwd });
+  const { servers, problems, unapproved } = definitions ?? loadServers({ env, cwd, selected });
   const failed = [...problems.map((p) => ({ name: '(config)', error: p }))];
 
   // One question at a time, and all of them before anything is started.
@@ -55,8 +55,8 @@ export async function connectServers({
   }
   for (const r of results) if (r.error) failed.push({ name: r.name, error: r.error.message });
 
-  const { tools, alwaysAllow, unknown } = adaptAll(clients, { config: servers });
-  return { clients, failed: [...failed, ...unknown], tools, alwaysAllow };
+  const { tools, alwaysAllow, unknown, pinned } = adaptAll(clients, { config: servers, taken });
+  return { clients, failed: [...failed, ...unknown], tools, alwaysAllow, pinned };
 }
 
 // Why a project's server may not be started, or null when it may.

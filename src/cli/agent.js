@@ -6,12 +6,12 @@ import { Loop } from '../agent/Loop.js';
 import { TOOLS } from '../tools/registry.js';
 import { EventPrinter } from './EventPrinter.js';
 
-export function makeLoop({ router, policy, prompt, root, budget, compactor, estimator, tools, prefs }) {
+export function makeLoop({ router, policy, prompt, root, budget, compactor, estimator, tools, prepareTools, prefs }) {
   return new Loop({
     router,
     // MCP tools are indistinguishable from built-in ones by the time they get
     // here, which is the point of the adapter.
-    tools: tools ?? TOOLS,
+    tools: tools ?? TOOLS, prepareTools,
     policy, prompt, root, budget, compactor, estimator, maxTurns: prefs?.maxTurns,
     maxToolResultChars: prefs?.maxToolResultChars,
   });

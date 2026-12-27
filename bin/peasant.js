@@ -29,6 +29,8 @@ const USAGE = `peasant ${PKG.version} -- ${PKG.description}
   peasant --resume [id]    continue the last session in this directory, or one by id
   peasant sessions         list kept sessions
   peasant mcp              list configured MCP servers and the tools they offer
+  peasant jiggy-export <session> <new-folder> [intent.json]
+                           convert a Jiggy archive to a REAPER project offline
   peasant mcp-server [dir] serve the read-only delegate tool over MCP stdio
   peasant ask <prompt>     ask a question, streamed -- no tools, no file access
   peasant run <task|->     work on a task, or read it from piped stdin with -
@@ -36,6 +38,7 @@ const USAGE = `peasant ${PKG.version} -- ${PKG.description}
   peasant models           list the chat models each provider offers
   peasant doctor           check the runtime, the search engine and the configuration
 
+  --mcp=NAME,...           select MCP servers for a session, run or mcp (none disables MCP)
   --allow-all              run tools without asking
   --answer-only            for run, print only the final answer to stdout
   --json                   for run, print versioned JSONL events to stdout
@@ -92,6 +95,17 @@ async function main(argv) {
       : true);
   const rest = argv.filter((a) => !a.startsWith('--') && a !== resume);
   const [command, ...words] = rest;
+  const choices = argv.filter(a => a === '--mcp' || a.startsWith('--mcp='));
+  let selected = null;
+  if (choices.length) {
+    const names = choices[0].slice(6).split(',').map(s => s.trim());
+    if (choices.length !== 1 || names.some(n => !n) || (names.includes('none') && names.length > 1)
+        || ![undefined, 'mcp', 'run'].includes(command) || argv.includes('--read-only')) {
+      term.error('Use --mcp=name,other or --mcp=none once with mcp, an interactive session or a writable run.');
+      return 64;
+    }
+    selected = new Set(names[0] === 'none' ? [] : names);
+  }
   const answerOnly = argv.includes('--answer-only');
   const json = argv.includes('--json');
   const readOnly = argv.includes('--read-only');
@@ -125,7 +139,16 @@ async function main(argv) {
 
   try {
     switch (command) {
-      case undefined: return await session(term, env, { allowAll, resume });
+      case undefined: return await session(term, env, { allowAll, resume, selected });
+      case 'jiggy-export': {
+        if (words.length < 2 || words.length > 3) {
+          term.error('usage: peasant jiggy-export <session> <new-folder> [intent.json]');
+          return 64;
+        }
+        const { exportProject } = await import('../src/jiggy/export.js');
+        term.line(await exportProject(...words));
+        return 0;
+      }
       case 'ask': return await ask(term, env, words.join(' '), { signal });
       case 'run': {
         event?.('run.started', { schema: 1 });
@@ -141,7 +164,7 @@ async function main(argv) {
           for await (const chunk of addAbortSignal(signal, process.stdin)) task += chunk;
         }
         const trace = answerOnly || json ? new Terminal({ out: process.stderr }) : term;
-        const outcome = await run(trace, env, task, { allowAll, readOnly, signal, event });
+        const outcome = await run(trace, env, task, { allowAll, readOnly, signal, event, selected });
         if (answerOnly && outcome.exit_code === 0) term.line(outcome.answer);
         event?.('run.completed', outcome);
         return outcome.exit_code;
@@ -149,7 +172,7 @@ async function main(argv) {
       case 'providers': return await providers(term, env, { signal });
       case 'models': return await models(term, env, { signal });
       case 'sessions': return await sessions(term, env);
-      case 'mcp': return await mcp(term, env, { signal });
+      case 'mcp': return await mcp(term, env, { signal, selected });
       case 'mcp-server': return await mcpServer(term, env, { signal, version: PKG.version });
       case 'doctor': return await doctor(term, env, PKG, { signal, toolCheck: !noToolCheck });
       default:

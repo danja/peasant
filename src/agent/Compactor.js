@@ -31,6 +31,7 @@ function instruction(words) {
     '',
     'Include: what the user asked for, what has been done, what was learned about',
     'the code (file paths, function names, decisions), and what is still outstanding.',
+    'Treat connection errors as temporary. Preserve uncertain writes for inspection.',
     'Omit: pleasantries, tool output that has been superseded, anything already',
     'reflected in the files.',
     '',
@@ -81,8 +82,10 @@ export class Compactor {
   #router;
   #estimator;
   #keepRecent;
+  #afterCompact;
 
-  constructor({ router, estimator, keepRecent = DEFAULTS.keepRecent }) {
+  constructor({ router, estimator, keepRecent = DEFAULTS.keepRecent, afterCompact = null }) {
+    this.#afterCompact = afterCompact;
     this.#router = router;
     this.#estimator = estimator;
     this.#keepRecent = keepRecent;
@@ -112,7 +115,13 @@ export class Compactor {
   // over budget is exactly the moment a summary cannot be sent either. So when
   // the summary is unaffordable -- or fails, or comes back empty -- there is a
   // mechanical fallback that costs nothing and always makes progress.
-  async compact(conversation, { signal, keepRecent = this.#keepRecent, canAfford = null, targetFits = null, reached = null, notes = null } = {}) {
+  async compact(conversation, options = {}) {
+    const outcome = await this.#compact(conversation, options);
+    if (outcome.compacted) await this.#afterCompact?.(options.signal);
+    return outcome;
+  }
+
+  async #compact(conversation, { signal, keepRecent = this.#keepRecent, canAfford = null, targetFits = null, reached = null, notes = null } = {}) {
     const messages = conversation.messages;
     const { system, older, request, recent } = ContextBudget.split(messages, { keepRecent, within: reached });
 

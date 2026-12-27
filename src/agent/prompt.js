@@ -7,9 +7,9 @@
 // the tool description, where it is sent once in the schema rather than
 // restated here.
 
-export function systemPrompt({ root, platform = process.platform, context = '', readOnly = false }) {
+export function systemPrompt({ root, platform = process.platform, context = '', readOnly = false, mcpTools = [], services = [] }) {
   const base = [
-    'You are peasant, a coding assistant working in a terminal.',
+    'You are peasant, a general-purpose assistant working in a terminal.',
     '',
     `Workspace: ${root} (${platform}). All paths are relative to it; you cannot read or write outside it.`,
     '',
@@ -18,6 +18,13 @@ export function systemPrompt({ root, platform = process.platform, context = '', 
     ] : [
       'Work by using the tools, not by describing what should be done.',
       'Read before you edit. Prefer edit over write: it is cheaper and cannot lose what you did not mention.',
+      ...(services.length ? [
+        'Choose tools for the current request. Use select_mcp for services not yet active, including when continuing a previous task.',
+      ] : []),
+      ...(mcpTools.length || services.length ? [
+        'Prefer dedicated MCP tools and batch operations over Python or shell scripts.',
+        'After connection failures or old failure notes, probe with a read before falling back. Inspect uncertain writes before retrying.',
+      ] : []),
       'Prefer grep and glob over running find or cat through bash.',
     ]),
     '',

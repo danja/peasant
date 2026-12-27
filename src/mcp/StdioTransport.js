@@ -79,7 +79,7 @@ export class StdioTransport {
   onClose(fn) { this.#onClose = fn; }
 
   async send(text) {
-    if (!this.#child || this.#child.killed) throw new Error('the server process is not running');
+    if (!this.#child || this.#exited || this.#child.killed) throw new Error('the server process is not running');
     this.#child.stdin.write(`${text}\n`);
   }
 

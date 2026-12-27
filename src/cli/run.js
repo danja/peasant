@@ -7,17 +7,18 @@ import { makeLoop, runTurn } from './agent.js';
 import { Store } from '../session/Store.js';
 import { closeServers } from '../mcp/connect.js';
 
-export async function run(term, env, task, { allowAll, readOnly, signal, event }) {
+export async function run(term, env, task, { allowAll, readOnly, signal, event, selected }) {
   if (task.trim() === '') {
     term.error('nothing to do. Try: peasant run "add a --version flag"');
     return { status: 'usage', exit_code: 64 };
   }
 
-  const ctx = await build(term, env, { allowAll, readOnly, signal, mcp: !readOnly });
+  const ctx = await build(term, env, { allowAll, readOnly, signal, selected, mcp: !readOnly });
   try {
     return await runTask(term, ctx, env, task, { readOnly, signal, event });
   } finally {
     await closeServers(ctx.mcpClients);
+    await ctx.closeResources?.();
   }
 }
 
@@ -27,7 +28,7 @@ async function runTask(term, ctx, env, task, { readOnly, signal, event }) {
 
   const loop = makeLoop(ctx);
   const conversation = new Conversation({
-    system: systemPrompt({ root: ctx.root, context: ctx.context, readOnly }),
+    system: systemPrompt({ root: ctx.root, context: ctx.context, mcpTools: ctx.mcpTools, services: ctx.services, readOnly }),
   }).user(task);
 
   // Recorded like an interactive session. A long task that fails halfway is

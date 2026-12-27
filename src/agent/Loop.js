@@ -15,6 +15,7 @@ import { DEFAULTS } from '../config/preferences.js';
 export class Loop {
   #router;
   #tools;
+  #prepareTools;
   #policy;
   #prompt;
   #root;
@@ -24,9 +25,10 @@ export class Loop {
   #compactor;
   #estimator;
 
-  constructor({ router, tools, policy, prompt, root, maxTurns = DEFAULTS.maxTurns, maxToolResultChars = DEFAULTS.maxToolResultChars, budget = null, compactor = null, estimator = null }) {
+  constructor({ router, tools, prepareTools, policy, prompt, root, maxTurns = DEFAULTS.maxTurns, maxToolResultChars = DEFAULTS.maxToolResultChars, budget = null, compactor = null, estimator = null }) {
     this.#router = router;
     this.#tools = tools;
+    this.#prepareTools = prepareTools;
     this.#policy = policy;
     this.#prompt = prompt;
     this.#root = root;
@@ -53,12 +55,14 @@ export class Loop {
   //   turn        { n }
   //   done        { reason, turns }
   async *run(conversation, { signal, estimatedTokens = 2000 } = {}) {
-    const toolSpecs = specs(this.#tools);
+    const latest = conversation.messages.at(-1);
+    if (latest?.role === 'user') await this.#prepareTools?.(latest.content, signal);
     let current = conversation;
     let emptyReplies = 0;
 
     for (let turn = 1; turn <= this.#maxTurns; turn++) {
       yield { type: 'turn', n: turn };
+      const toolSpecs = specs(this.#tools);
 
       // Compact *before* asking, not after a refusal: a request that does not
       // fit costs a round trip and, on a free tier, possibly a cooldown.

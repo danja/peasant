@@ -83,11 +83,11 @@ export function offeredBy(client, serverConfig) {
   };
 }
 
-export function adaptAll(clients, { config = new Map() } = {}) {
+export function adaptAll(clients, { config = new Map(), taken = new Set() } = {}) {
   const tools = [];
   const alwaysAllow = [];
   const unknown = [];
-  const taken = new Set();
+  const pinned = new Set();
 
   for (const client of clients) {
     const allowed = new Set(config.get(client.name)?.alwaysAllow ?? []);
@@ -102,6 +102,8 @@ export function adaptAll(clients, { config = new Map() } = {}) {
         name = `${name}_${n}`;
       }
       taken.add(name);
+      const pin = config.get(client.name)?.pin;
+      if (Array.isArray(pin) && pin.includes(tool.name)) pinned.add(name);
       tools.push(adaptTool(client, tool, {
         nameOverride: name, localOnly: config.get(client.name)?.localOnly === true,
       }));
@@ -110,5 +112,5 @@ export function adaptAll(clients, { config = new Map() } = {}) {
       if (allowed.has(tool.name) || allowed.has('*')) alwaysAllow.push(name);
     }
   }
-  return { tools, alwaysAllow, unknown };
+  return { tools, alwaysAllow, unknown, pinned };
 }

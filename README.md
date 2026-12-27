@@ -1,6 +1,6 @@
 # peasant
 
-An LLM coding harness for the poor.
+A general-purpose terminal harness for language models on modest hardware.
 
 The same shape as OpenCode, Claude Code or Codex, built under two constraints
 that are the whole point of it:
@@ -268,6 +268,75 @@ remote one. About 400 lines, no dependency. Configure in
 `~/.config/peasant/mcp.json` or `.peasant/mcp.json` using the same shape every
 other MCP client uses — see `example.mcp.json` — and run `peasant mcp` to see
 what loaded.
+
+### Automatic tool selection
+
+Start `peasant` normally. Give a server a `when` array in your MCP configuration
+to connect it on the first relevant request. Peasant matches the service name
+and whole phrases, ignoring case and punctuation. Each new user request gets
+a fresh selection. A request can use several services, and the model can call
+`select_mcp` to bring in another service or resume a task. Servers without
+`when` keep their usual startup behavior. Connections are reused until exit.
+
+For example, add `"when": ["my notes", "bookmarks", "my calendar"]` to
+the existing DIM entry. A question about bookmarks can then use DIM, a coding
+question can use the built-ins, and a request about project notes and a song
+can use both DIM and Jiggy. Tool selection doesn't erase conversation history.
+Start a new session to separate contexts. Use `localOnly` for MCP results that
+must stay with local models.
+
+`/tools` shows automatic services and the active inventory. With more than 24
+active MCP tools, the model gets a compact name catalog and the tools named
+in each server's `pin` array. Use the server's original names. The model
+can call `load_mcp_tools` to load up to 12 other schemas at a time.
+Selection and pinning preserve project approvals, tool filters and permissions.
+
+Optional overrides work with interactive sessions, `run` and `mcp`.
+`peasant --mcp=dim` connects just DIM, `--mcp=dim,jiggy` connects both,
+and `--mcp=none` disables MCP. `peasant mcp` checks all configured services.
+`ask` and read-only runs never start MCP servers.
+
+After compaction Peasant checks the tool lists again. On a broken connection
+it attempts to reconnect without replaying the interrupted call. Check the
+project before repeating a write. If tool declarations change, restart Peasant.
+
+
+### Jiggy and REAPER
+
+Enable the Jiggy example in your **user** MCP file. The optional exporter and
+studio load code from a trusted local Jiggy checkout with its dependencies
+installed. The default is `~/github/jiggy`. Set an absolute `JIGGY_HOME`
+in the shell to use another checkout.
+
+For song RDF, `jiggy_format` reads `docs/song-rdf.md` from Jiggy on demand,
+even offline. It distinguishes Jiggy sessions from Valis songs.
+
+Ask Peasant to create a piece in Jiggy, audition it and export it to REAPER.
+Peasant connects to the local bridge when available. If the bridge is offline,
+`jiggy_start` can open a fresh paired studio. It runs until Peasant exits.
+Save before exiting. With `studioBrowser` set to the absolute path of Chrome,
+the new studio uses a separate profile and saves files in a fresh `Jiggy-*`
+directory in the workspace. An existing tab or a default browser uses its own
+download location. The agent can only export files inside its workspace.
+
+`jiggy_export` writes to a new directory. The offline command needs neither
+a running bridge nor a model.
+
+```sh
+peasant jiggy-export "Furnace Relay.zip" NewExport intent.json
+```
+
+The optional JSON file maps track IDs to zero-based MIDI channels under
+`channels`. The output is `From Jiggy.RPP` with relative WAV references.
+Supported inputs include a session ZIP with WAV media or MIDI-only Turtle,
+markers, regions, controllers, stepped tempo and step/linear master gain and
+pan. Bounce plugin chains and buses to plain audio tracks, expand loops and
+scenes, and simplify changing meters and smooth curves before transferring.
+MIDI tracks need instruments in REAPER.
+
+For REAPER, `mcp_reaper_batch_automation` accepts up to 512 points with
+`track_index`, `position` in seconds and either `value_db` or `pan` per point.
+A failed batch may have made partial changes.
 
 A server's tools become indistinguishable from built-in ones: same permission
 policy, same token accounting. Anything a server does not declare read-only is

@@ -9,9 +9,9 @@ import { Policy, DECISION } from '../permission/Policy.js';
 import { Prompt } from '../permission/Prompt.js';
 import { preferences } from '../config/preferences.js';
 
-export async function mcp(term, env, { signal } = {}) {
+export async function mcp(term, env, { signal, selected } = {}) {
   const cwd = workspaceRoot();
-  const { servers, problems } = loadServers({ env, cwd });
+  const { servers, problems } = loadServers({ env, cwd, selected });
 
   term.line(term.paint('configuration', 'bold'));
   for (const file of configFiles({ env, cwd })) {
@@ -21,6 +21,8 @@ export async function mcp(term, env, { signal } = {}) {
   for (const p of problems) term.line(term.paint(`  ${p}`, 'yellow'));
   term.line('');
 
+  if (selected?.size === 0) { term.line('MCP disabled for this invocation.'); return 0; }
+  if (selected && servers.size === 0) return 1;
   if (servers.size === 0) {
     term.line(term.paint('no MCP servers configured.', 'grey'));
     term.line(term.paint('Write one of the files above, in the shape every MCP client uses:', 'grey'));
@@ -36,7 +38,7 @@ export async function mcp(term, env, { signal } = {}) {
   const grants = Grants.open({ root: cwd, env });
   const prompt = new Prompt({ terminal: term });
   const { clients, failed, tools, alwaysAllow } = await connectServers({
-    env, cwd, signal, grants, timeoutMs: preferences(env).mcpConnectTimeoutMs,
+    env, cwd, signal, grants, selected, timeoutMs: preferences(env).mcpConnectTimeoutMs,
     approve: (request, options) => prompt.approveServer(request, options),
     onProgress: (m) => term.status(term.paint(`  ${m}...`, 'grey')),
   });
@@ -90,7 +92,7 @@ export async function mcp(term, env, { signal } = {}) {
   term.line(term.paint(
     `${tools.length} tool${tools.length === 1 ? '' : 's'} would be offered to the model, `
     + 'alongside the seven built in', 'grey'));
-  return 0;
+  return selected && failed.length ? 1 : 0;
 }
 
 function firstLine(text) {
