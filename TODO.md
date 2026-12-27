@@ -239,6 +239,18 @@ thing to build first is the way to measure.
         through `maxToolResultChars`, on a budget where one careless read costs
         most of a minute. It may not be affordable either, and that is a result.
 
+## Songs with Valis
+
+From making a song with `/song` and `/song-revise`
+(`docs/entries/2026-12-27_claude_song-commands.md`).
+
+- [ ] **Stop and ask after the first draft.** `/song` could mix 30 seconds of the
+      opening and of the biggest section and wait, which is a better point for a
+      person to say what is wrong than the end. Needs Valis to mix a range.
+- [ ] **Cut the reading.** Slow Gel took 92 turns and about 2.4 million tokens in.
+      Most is the conversation sent again at each turn. `build_song` does in one
+      call what took four; what is left is reading and editing the score.
+
 ## Housekeeping
 
 - [ ] **`npm test` takes between 3.5 and 4.1 seconds** — three consecutive runs

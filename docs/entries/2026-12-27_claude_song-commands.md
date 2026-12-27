@@ -41,3 +41,40 @@ Nobody had listened to the song when this was written.
   the score did not have. The second gave the steps.
 - **A warning in a reply is easily missed.** The render reply said that the kit was
   clipped; the model noted it and went on. `check_stems` now refuses it.
+
+## Promises, and a comparison from the tool
+
+`/song` now turns the request into three to five figures before it writes a note
+(`val:Promise` in the song file), and `check_song` says which are kept.
+`/song-revise` saves a check, makes its change and has Valis list what moved.
+Tried once each on the local model, in a scratch folder:
+
+| Command | Turns | Tokens in | Result |
+|---|---|---|---|
+| `/song`, a minute and a half, drums sparse and off the beat at first | 33 | 689,636 | The first draft broke a promise, 0.83 attacks a beat where 0.3 was the most. Mended to 0.25 |
+| `/song-revise`, the middle busier by one attack a beat and no louder | 29 | 367,590 | Both asks written as promises. The first try gave 0.25 more and was refused; the second gave 1.57 more, 0.3 LU quieter |
+
+The promises and comparison in its reports were run again with `valis-song` and agreed.
+
+- **A promise covers only what was promised.** The first request also asked for a
+  steady beat and a busier middle. The model promised only a louder middle.
+- **The reply had been too long to read.** For Slow Gel it was 8,362 characters,
+  peasant keeps 8,000, and the hints came last. The commands now ask for `brief`,
+  about 4,000, with promises and hints first.
+
+## One tool for score, render and check
+
+Valis's `build_song` plays the score, renders only what changed and checks the
+song, in place of four tools. The same two requests again, one run each:
+
+| Command | Four tools | `build_song` | `build_song`, and told not to look elsewhere |
+|---|---|---|---|
+| `/song` | 33 turns, 689,636 in | 35 turns, 938,481 in | 14 turns, 156,771 in |
+| `/song-revise` | 29 turns, 367,590 in | not run | 10 turns, 74,917 in |
+
+- **The tool alone saved nothing.** The model spent what it gained on reading the
+  documents and the source of Valis and Jiggy. `/song` now names what can be
+  measured and says that its text and the two starter files are enough.
+- **One of those searches was the tool's fault.** The report listed the bass as
+  playing in a section where only its last note rang. That is fixed in Jiggy.
+- One run is one run. The last song is also the shortest, at 32 bars.

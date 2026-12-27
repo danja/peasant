@@ -167,9 +167,9 @@ also writes, renders, checks and mixes songs. Three commands in
 
 | Command | What it does |
 |---|---|
-| `/song <what it should be like>` | Writes a song from a request, renders it, checks it as music, revises it at most twice, and mixes `v1` |
+| `/song <what it should be like>` | Turns the request into three to five promises that can be measured, writes a song, renders it, tests the promises and checks it as music, revises it at most twice, and mixes `v1` |
 | `/song-check <song.ttl>` | Reports loudness, sections and hints, and changes nothing. `jiggy` or `reaper` in place of a file checks what is open there |
-| `/song-revise <song.ttl> <what to change>` | Makes one change, compares the figures before and after, and mixes the next version |
+| `/song-revise <song.ttl> <what to change>` | Makes one change, has Valis list what moved, and mixes the next version |
 
 Copy them to `~/.config/peasant/commands/`, start Valis, and turn on its MCP
 server in the Settings menu. Then put this in `.peasant/mcp.json` of the folder
@@ -179,13 +179,12 @@ that holds the songs in `artifacts/`, and run `peasant mcp` there once to approv
 { "mcpServers": {
     "valis": {
       "url": "http://localhost:7676/mcp",
-      "tools": ["read_song", "score_song", "render_song", "check_stems", "check_song", "mix_song",
-                "freesound_search", "freesound_download"]
+      "tools": ["build_song", "check_song", "mix_song", "freesound_search", "freesound_download"]
     }
 } }
 ```
 
-The song tools cost about 1,470 tokens a turn, and the two Freesound tools, which
+The song tools are sent with every turn, which is why only three are listed, and the two Freesound tools, which
 `/song` uses when asked for recorded sounds, a few hundred more. They need
 `FREESOUND_API_KEY` in the `.env` of Valis. `/song-check` can also read the
 other two hosts, each through its own server, with one tool from each:
@@ -193,14 +192,14 @@ other two hosts, each through its own server, with one tool from each:
 token it prints is pasted into the page, and `check_song` from reaper-mcp. All three run the same
 check, so their figures mean the same.
 
-Type `/turns 80` before `/song`: the one measured took 49 turns, and peasant
-stops a task at 25 unless told otherwise. If it does stop, raise the limit and
-type `continue`; the conversation is kept. It sent 1.36 million tokens in all, so
-use a local model. `/song-check` took 3 turns and 12,562 tokens, and
-`/song-revise` 12 turns and 99,811.
+Type `/turns 60` before `/song`: peasant stops a task at 25 unless told otherwise,
+and runs have taken from 14 turns to 49. If it does stop, raise the limit and
+type `continue`; the conversation is kept. The shortest sent 157,000 tokens and the
+longest 1.36 million, so use a local model. `/song-check` took 3 turns and 12,562
+tokens, and `/song-revise` 10 turns and 74,917.
 
-Peasant waits 120 seconds for an MCP tool. The commands therefore render at most
-three parts in one call.
+Peasant waits 120 seconds for an MCP tool. `build_song` starts no render after a
+minute, says that it is unfinished, and goes on from there when called again.
 
 The check measures; it does not listen. A song that passes it still needs ears.
 
