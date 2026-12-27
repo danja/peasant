@@ -255,7 +255,8 @@ $ARGUMENTS
 `$REPOSITORY` is replaced by the web address of the project's git remote, without
 any user name or token in it. If there is none, the command says so and does not
 run. `examples/commands/` has two that use [DIM](docs/mcp.md#worked-example-dim),
-and three that [write, check and revise songs](docs/mcp.md#worked-example-songs).
+three that [write, check and revise songs](docs/mcp.md#worked-example-songs),
+and two that [build and revise a synthesiser instrument](docs/mcp.md#worked-example-instruments).
 
 ## MCP
 

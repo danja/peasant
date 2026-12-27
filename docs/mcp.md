@@ -163,7 +163,7 @@ order, for 5,197 to 9,536 tokens.
 
 [Valis](https://github.com/danja/valis) is a synthesiser with an MCP server that
 also writes, renders, checks and mixes songs. Three commands in
-`examples/commands/` use eight of its 49 tools:
+`examples/commands/` use eight of its 52 tools:
 
 | Command | What it does |
 |---|---|
@@ -212,6 +212,69 @@ each thing, because a model that sets its own promises can keep them all and
 still leave out part of what was asked.
 
 The check measures; it does not listen. A song that passes it still needs ears.
+
+## Worked example: instruments
+
+`/instrument <what it should sound like>` has Valis's tools make a playable MIDI
+instrument as a circuit. It fetches public domain recordings of the real thing from Freesound,
+chooses the synthesis to suit how the sound moves, writes the circuit, and compares
+renders of it with the recordings. A sound that holds a pitch or rings gets a physical
+model. One that moves many times a second, such as birdsong, is traced: `trace_sound`
+follows the partials and noise of a recording, and the circuit makes them again
+from sines and noise. The recordings are never played.
+
+`/instrument-revise <instrument.ttl> <what to change>` makes one change to a finished one. It keeps a copy
+of the instrument first, renders the same notes before and after, and reports what moved.
+
+Copy the two files, `instrument.md` and `instrument-revise.md`, from `examples/commands/` to
+`~/.config/peasant/commands/` and start a Valis that has `trace_sound` (27 December 2026 or later). In the folder to work in, put this in
+`.peasant/mcp.json` and run `peasant mcp` once to approve it:
+
+```json
+{ "mcpServers": {
+    "valis": {
+      "url": "http://localhost:7676/mcp",
+      "tools": ["load_file", "lint", "get_diagnostics", "describe_element",
+                "render", "measure", "compare", "sounds_like", "listen",
+                "play_keys", "check_stability", "fit_params", "freesound_search",
+                "freesound_download", "trace_sound", "fit_modes"]
+    }
+} }
+```
+
+That is a different list from the one for songs, and every tool listed is sent with every turn, so
+use a folder for each. The recordings need `FREESOUND_API_KEY` in the `.env` of Valis, and
+`sounds_like` and `listen` need its models (`scripts/shot/fetch-models.sh` there).
+
+```
+/turns 120
+/instrument a midi instrument that makes a very realistic rendition of the calls of an Australian magpie
+```
+
+The result is a folder, `instruments/<name>/`:
+
+| File | What it is |
+|---|---|
+| `<name>.ttl` | the circuit, which is the instrument |
+| `<name>.partials` | the traces, if it was traced: text, 2.5 MB for eight calls |
+| `reference/` | the recordings, each with a `.json` that gives its author and licence |
+| `renders/` | test notes and `demo.wav` |
+
+It loads the circuit into the running Valis, replacing what was open there. Valis looks for the
+traces beside the circuit, so the folder can be moved, and the circuit opened from anywhere, as
+long as the two stay together.
+
+- **Cost.** The magpie took 40 turns, 1.16 million tokens in and nine and a half minutes. The handbell
+  took 32 turns and 0.89 million, and a small revision of it 18 turns and 0.23 million. Use a local model.
+- **What it checks.** The report compares the renders with the recordings, and
+  `sounds_like` picks the best of 21 descriptions. Background noise sways it, and it cannot name a
+  note under half a second. It measures and does not listen, so play the demo.
+- **What has been tried.** A magpie, which is traced, and a handbell, which is a bank of modes fitted
+  from a recording. A sound that holds its pitch, such as a pipe, has not been tried.
+
+How it got there, in three runs, is in
+[the worklog](entries/2026-12-27_claude_instrument-command.md). The magpie itself is
+`circuits/australian-magpie.ttl` in Valis.
 
 ## Worked example: codebase-memory-mcp
 

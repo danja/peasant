@@ -257,6 +257,16 @@ From making a song with `/song` and `/song-revise`
       Most is the conversation sent again at each turn. `build_song` does in one
       call what took four; what is left is reading and editing the score.
 
+## Instruments with Valis
+
+From making a magpie with `/instrument`
+(`docs/entries/2026-12-27_claude_instrument-command.md`).
+
+- [ ] **Try a sound that holds its pitch**, such as a pipe. The command sends it to a
+      physical model, and only a traced sound and a struck one have been run.
+- [ ] **Run the last wording for a traced sound.** The key map at the top of the circuit
+      and `play_keys` in place of single renders have not been tried on one.
+
 ## Housekeeping
 
 - [ ] **`npm test` takes between 3.5 and 4.1 seconds** — three consecutive runs
