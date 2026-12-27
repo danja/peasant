@@ -244,6 +244,12 @@ thing to build first is the way to measure.
 From making a song with `/song` and `/song-revise`
 (`docs/entries/2026-12-27_claude_song-commands.md`).
 
+- [ ] **Turn the request into promises with code.** A small model leaves out part of what
+      was asked: in the last `/song-revise` it wrote no promise for "no louder" and the
+      result was 0.1 LU louder. Read tempo, key, length, "no louder" and "at least N more"
+      from the request with plain patterns, and add what the model left out. The idea is
+      from [AudioMuse-AI](https://github.com/NeptuneHub/AudioMuse-AI), which is AGPL-3.0:
+      write the code here.
 - [ ] **Stop and ask after the first draft.** `/song` could mix 30 seconds of the
       opening and of the biggest section and wait, which is a better point for a
       person to say what is wrong than the end. Needs Valis to mix a range.
