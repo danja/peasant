@@ -78,3 +78,41 @@ song, in place of four tools. The same two requests again, one run each:
 - **One of those searches was the tool's fault.** The report listed the bass as
   playing in a section where only its last note rang. That is fixed in Jiggy.
 - One run is one run. The last song is also the shortest, at 32 bars.
+
+## Recorded sounds from this computer first
+
+`/song` now asks Valis's `find_sounds` for each recorded sound before it goes to
+Freesound. One run, for a minute of glass breaking, crickets, a drone and a
+creaking door: 26 turns, 441,298 tokens in. It took four sounds from an earlier song by what
+they sound like, and only the door from Freesound.
+
+- **A match of 0.28 or more counts as found.** Over 72 files, sounds that were
+  there scored 0.285 or more, with one exception, and the best match for twelve
+  that were not was 0.228. The exception, "scraping metal", scored 0.063, which costs a
+  search on Freesound and nothing worse.
+- **A small model rewrote `~` as `/home/user`.** Four calls were refused before it
+  looked up the real folder. The command now says to leave the `~` as it is. That
+  line has not been tried in a run.
+
+## Patterns by style, and comparing with the request
+
+One request, "The Dial" (a radio dial at night, one tune on every station in a
+different style), was given to `/song` three times.
+
+| Run | What it had | Result |
+|---|---|---|
+| 1 | no patterns by style | 37 turns, 945,970 in, 10 min. Every promise kept; a tune of three notes, techno with no kick on beats 2 and 4, static between stations once |
+| 2 | patterns by style, and the comparison inside step 5 | 45 turns, 1,237,004 in. Valis crashed (its fault, mended). The right beats, but the comparison was skipped and the opening tune emptied to keep a promise |
+| 3 | the comparison as a step of its own that the report must hold | 59 turns, 1,867,694 in, 18 min. Static between all stations, the tune on another instrument at each, five moves, and "partial" written against the one thing it could not do |
+
+Run 1 needed two `/song-revise` runs of 17 and 24 minutes to get as far as run 3.
+One more run was stopped at its start, because it had no Valis to talk to.
+
+- **A model copies the example it is given.** Runs 1 and 2 both promised "attacksPerBeat
+  at most 0.3" for the opening. That was the example in the command. The example now
+  says what it is for, and warns against copying it.
+- **A step is done when its result is asked for.** The same comparison was skipped as
+  part of a step and done as a step whose lines must be in the report.
+- **It does not hear a wrong note.** Run 3 put a B natural over a B flat chord. Valis's
+  `build_song` now warns of that.
+- One run each, on one request, measured and not listened to.

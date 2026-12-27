@@ -171,22 +171,26 @@ also writes, renders, checks and mixes songs. Three commands in
 | `/song-check <song.ttl>` | Reports loudness, sections and hints, and changes nothing. `jiggy` or `reaper` in place of a file checks what is open there |
 | `/song-revise <song.ttl> <what to change>` | Makes one change, has Valis list what moved, and mixes the next version |
 
-Copy them to `~/.config/peasant/commands/`, start Valis, and turn on its MCP
-server in the Settings menu. Then put this in `.peasant/mcp.json` of the folder
+Copy them to `~/.config/peasant/commands/` and start Valis,
+which starts its MCP server. Then put this in `.peasant/mcp.json` of the folder
 that holds the songs in `artifacts/`, and run `peasant mcp` there once to approve it:
 
 ```json
 { "mcpServers": {
     "valis": {
       "url": "http://localhost:7676/mcp",
-      "tools": ["build_song", "check_song", "mix_song", "freesound_search", "freesound_download"]
+      "tools": ["build_song", "check_song", "mix_song", "find_sounds", "freesound_search", "freesound_download"]
     }
 } }
 ```
 
-The song tools are sent with every turn, which is why only three are listed, and the two Freesound tools, which
-`/song` uses when asked for recorded sounds, a few hundred more. They need
-`FREESOUND_API_KEY` in the `.env` of Valis. `/song-check` can also read the
+Every tool listed is sent with every turn, which is why there are only six. The
+last three are for recorded sounds, when a request asks for them. `/song` first
+looks on this computer with `find_sounds`, in Valis's `audio/` and the `samples/`
+of earlier songs, and takes a file only if it matches well and its licence is
+known. That needs Valis's models (`scripts/shot/fetch-models.sh` there). What it does not
+find it gets from Freesound, which needs `FREESOUND_API_KEY` in the `.env` of
+Valis. `/song-check` can also read the
 other two hosts, each through its own server, with one tool from each:
 `song_check` from [Jiggy](https://github.com/danja/jiggy)'s bridge, once the
 token it prints is pasted into the page, and `check_song` from reaper-mcp. All three run the same
@@ -200,6 +204,12 @@ tokens, and `/song-revise` 10 turns and 74,917.
 
 Peasant waits 120 seconds for an MCP tool. `build_song` starts no render after a
 minute, says that it is unfinished, and goes on from there when called again.
+
+When a request names a style, `/song` starts from Valis's own patterns for it
+(`scripts/song/styles/` there) and does not make up a beat. After the first build it goes
+through the request a sentence at a time and says which line of the score does
+each thing, because a model that sets its own promises can keep them all and
+still leave out part of what was asked.
 
 The check measures; it does not listen. A song that passes it still needs ears.
 
