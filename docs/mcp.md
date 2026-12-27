@@ -163,7 +163,7 @@ order, for 5,197 to 9,536 tokens.
 
 [Valis](https://github.com/danja/valis) is a synthesiser with an MCP server that
 also writes, renders, checks and mixes songs. Three commands in
-`examples/commands/` use six of its 49 tools:
+`examples/commands/` use eight of its 49 tools:
 
 | Command | What it does |
 |---|---|
@@ -179,12 +179,15 @@ that holds the songs in `artifacts/`, and run `peasant mcp` there once to approv
 { "mcpServers": {
     "valis": {
       "url": "http://localhost:7676/mcp",
-      "tools": ["read_song", "score_song", "render_song", "check_stems", "check_song", "mix_song"]
+      "tools": ["read_song", "score_song", "render_song", "check_stems", "check_song", "mix_song",
+                "freesound_search", "freesound_download"]
     }
 } }
 ```
 
-The six tools cost about 1,470 tokens a turn. `/song-check` can also read the
+The song tools cost about 1,470 tokens a turn, and the two Freesound tools, which
+`/song` uses when asked for recorded sounds, a few hundred more. They need
+`FREESOUND_API_KEY` in the `.env` of Valis. `/song-check` can also read the
 other two hosts, each through its own server, with one tool from each:
 `song_check` from [Jiggy](https://github.com/danja/jiggy)'s bridge, once the
 token it prints is pasted into the page, and `check_song` from reaper-mcp. All three run the same

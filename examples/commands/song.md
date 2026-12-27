@@ -3,7 +3,7 @@ Write a song with Valis from this request: $ARGUMENTS
 
 Work in this order. Give every Valis tool the full path of the song file, starting with your workspace path.
 
-1. Decide the title, tempo, key, sections with their lengths in bars, the chords and which instrument plays each part. Say them in five lines or fewer. Do not ask me about anything you can decide.
+1. Decide the title, tempo, key, sections with their lengths in bars, the chords and which instrument plays each part. Say them in five lines or fewer. Do not ask me about anything you can decide. If I gave no length, make it two and a half to four minutes, give the biggest part of the song at least 16 bars, and end with a section that takes parts away. If the song is to change slowly from one thing into another, plan it as a table: for each section of 4 to 16 bars, which parts play and with which pattern. Bring in or take out one or two parts at a time, let a new rhythm be heard thinly before it is played in full, and take things away just before the biggest moment.
 2. Start from the song that Valis ships, which already plays. Use a new folder name, lower case with hyphens, in place of NAME, and stop if that folder exists:
    mkdir artifacts/NAME && cp -r ~/github/valis/scripts/song/starter/. artifacts/NAME/ && mkdir artifacts/NAME/circuits && cd ~/github/valis/circuits && cp drum-machine.ttl dub-bass.ttl quadra-strings.ttl dx7-epiano.ttl harp.ttl reverb-return.ttl "$OLDPWD/artifacts/NAME/circuits/"
 3. Read song.ttl and score.ttl there, and change them with edit into the song you decided on: every TITLE and SLUG, the tempo, sections, chords, patterns, tunes and the plan. Keep the form of the lines. These rules are checked:
@@ -11,9 +11,13 @@ Work in this order. Give every Valis tool the full path of the song file, starti
    - Sections are numbered 1, 2, 3 in order. A part never has the name of a section.
    - Every chord, pattern, feel and play is named in the list at the top of score.ttl, and every section and part at the top of song.ttl.
    - Bass roots lie between 24 and 48. A part's level lies between -32 and -18.
-   For another instrument, copy its file from ~/github/valis/circuits into the song's circuits folder and name it in song.ttl. These work: 909, 808 (drums); dub-bass, dx7-bass, sh101 (bass); quadra-strings, violins, inferno-choir (held chords); dx7-epiano, tonewheel-organ, polysynth, nylon-guitar (chords); harp, flute, clarinet, trumpets, dx7-bells (tunes).
+   For another instrument, copy its file from ~/github/valis/circuits into the song's circuits folder and name it in song.ttl. These work: 909, 808 (drums); dub-bass, dx7-bass, sh101 (bass); quadra-strings, violins, inferno-choir (held chords); dx7-epiano, tonewheel-organ, polysynth, nylon-guitar (chords); harp, flute, clarinet, trumpets, dx7-bells (tunes); chimera (bowed drones); metal-clang (metal hits); nursery-wind-up-riser, impact, sub-drop (one note each, before or on a big moment). For echoes, a val:Return with dub-delay.
+   For recorded sounds, only if I ask for them:
+   - Find each with mcp_valis_freesound_search (two or three plain words, page_size 4, max_seconds 40, license cc0) and fetch it with mcp_valis_freesound_download, giving the song's samples folder as a full path in directory. Take 4 to 8 sounds, and use every one.
+   - Copy ~/github/valis/scripts/song/samples/texture.ttl (long sounds, held and looped) and hits.ttl (short sounds) into the song's circuits folder with cp, and only then read them there and put your files on their file lines, by the names the download gave. loopEnd must be less than the length of the file.
+   - Make textures one part and hits another, each with patterns that play the keys you gave. A texture is held by a 4-bar pattern with one x and val:length 64, val:gate 1.
 4. Call mcp_valis_score_song, then mcp_valis_read_song. If either names a problem, correct the file and call it again.
-5. Call mcp_valis_render_song with only set to at most three parts at a time, until every part is rendered. Then call mcp_valis_check_stems with brief true. Correct any problem it names.
+5. Call mcp_valis_render_song with only set to at most three parts at a time, until every part is rendered. Then call mcp_valis_check_stems with brief true. Correct any problem it names. For a clipped part, lower a val:Gain near the output in the song's copy of its circuit, and render it again.
 6. Call mcp_valis_check_song with arc true, and read its hints. They measure what a listener notices: sections that do not differ, parts that cover one another, bars that never change. Take the one or two hints that matter most and change the score or the arrangement for them:
    - contrast or density: let a part come in or drop out, or give the section another pattern;
    - masking: change the covered part's octave or rhythm, or thin out the part named, before touching a level;

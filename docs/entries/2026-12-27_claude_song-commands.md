@@ -27,3 +27,17 @@ Nobody had listened to the song when this was written.
   with Valis, and the model edits it.
 - **`peasant run` does not expand slash commands.** They work in a session only.
 - `/song-check` on Jiggy and on REAPER was not tried.
+
+## A longer piece, with recorded sounds
+
+"Slow Gel" went from a sketch to three and a half minutes in three runs: `/song`
+(28 turns, 715,755 tokens in), then `/song-revise` twice, the first (24 turns,
+722,013 in) for the form and the second for one part.
+
+- **The first draft was thin.** 90 seconds, with 8 bars of the dance music it was
+  asked for. `/song` now sets a length when none is given.
+- **The revisions needed detail.** Both briefs named sections, bars and patterns.
+  The first described the hits in words, and the model reported off-beat hits that
+  the score did not have. The second gave the steps.
+- **A warning in a reply is easily missed.** The render reply said that the kit was
+  clipped; the model noted it and went on. `check_stems` now refuses it.
