@@ -19,6 +19,7 @@ import { specs } from '../tools/registry.js';
 import { closeServers } from '../mcp/connect.js';
 import { loadCommands, expand } from './commands.js';
 import { repositoryOf } from './repository.js';
+import { readTurnLimit } from '../config/preferences.js';
 import { Store } from '../session/Store.js';
 import { loadContext, renderContext } from '../agent/context-files.js';
 
@@ -28,6 +29,7 @@ const COMMANDS = {
   '/providers': 'show which providers are configured',
   '/provider': 'put one provider first for the rest of this session',
   '/tools': 'list the tools available, including any from MCP servers',
+  '/turns': 'show how many turns one task may take, or set it for this session: /turns 80',
   '/tokens': 'show what this conversation costs per request',
   '/compact': 'summarise the older half of the conversation now',
   '/rewind': 'restore the conversation before the last task and bring its prompt back',
@@ -212,6 +214,17 @@ export async function session(term, env, { allowAll, resume = null }) {
             term.line(`  ${term.paint(c.name.padEnd(12), 'bold')} ${term.paint(`${c.model}  ${budget}`, 'grey')}${retired}`);
           }
           return true;
+        case '/turns':
+          if (words[0]) {
+            try {
+              loop.maxTurns = readTurnLimit(words[0], '/turns');
+            } catch (e) {
+              term.line(term.paint(`  ${e.message}`, 'yellow'));
+              return true;
+            }
+          }
+          term.line(term.paint(`  a task may take ${loop.maxTurns} turn${loop.maxTurns === 1 ? '' : 's'}`, 'grey'));
+          return true;
         case '/tokens': {
           const estimate = ctx.budget.estimate(conversation, specs(ctx.tools));
           const client = ctx.router.clients[0];
@@ -259,9 +272,12 @@ export async function session(term, env, { allowAll, resume = null }) {
 
     const before = conversation;
     try {
-      await runTurn(term, loop, conversation, {
+      const { done } = await runTurn(term, loop, conversation, {
         signal, router: ctx.router, adopt: (shorter) => { conversation = shorter; },
       });
+      if (done?.reason === 'turn limit') {
+        term.line(term.paint('  stopped at the turn limit; /turns <n> raises it, then ask it to continue', 'yellow'));
+      }
     } finally {
       record.restrict(conversation);
       if (conversation !== before) {

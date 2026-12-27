@@ -159,6 +159,48 @@ so a project without that field is not found, and `/todo` says so.
 Measured on four real projects of 16 to 36 open tasks: every task listed, in
 order, for 5,197 to 9,536 tokens.
 
+## Worked example: songs
+
+[Valis](https://github.com/danja/valis) is a synthesiser with an MCP server that
+also writes, renders, checks and mixes songs. Three commands in
+`examples/commands/` use six of its 49 tools:
+
+| Command | What it does |
+|---|---|
+| `/song <what it should be like>` | Writes a song from a request, renders it, checks it as music, revises it at most twice, and mixes `v1` |
+| `/song-check <song.ttl>` | Reports loudness, sections and hints, and changes nothing. `jiggy` or `reaper` in place of a file checks what is open there |
+| `/song-revise <song.ttl> <what to change>` | Makes one change, compares the figures before and after, and mixes the next version |
+
+Copy them to `~/.config/peasant/commands/`, start Valis, and turn on its MCP
+server in the Settings menu. Then put this in `.peasant/mcp.json` of the folder
+that holds the songs in `artifacts/`, and run `peasant mcp` there once to approve it:
+
+```json
+{ "mcpServers": {
+    "valis": {
+      "url": "http://localhost:7676/mcp",
+      "tools": ["read_song", "score_song", "render_song", "check_stems", "check_song", "mix_song"]
+    }
+} }
+```
+
+The six tools cost about 1,470 tokens a turn. `/song-check` can also read the
+other two hosts, each through its own server, with one tool from each:
+`song_check` from [Jiggy](https://github.com/danja/jiggy)'s bridge, once the
+token it prints is pasted into the page, and `check_song` from reaper-mcp. All three run the same
+check, so their figures mean the same.
+
+Type `/turns 80` before `/song`: the one measured took 49 turns, and peasant
+stops a task at 25 unless told otherwise. If it does stop, raise the limit and
+type `continue`; the conversation is kept. It sent 1.36 million tokens in all, so
+use a local model. `/song-check` took 3 turns and 12,562 tokens, and
+`/song-revise` 12 turns and 99,811.
+
+Peasant waits 120 seconds for an MCP tool. The commands therefore render at most
+three parts in one call.
+
+The check measures; it does not listen. A song that passes it still needs ears.
+
 ## Worked example: codebase-memory-mcp
 
 This machine already runs `codebase-memory-mcp` under Claude Code. Translating

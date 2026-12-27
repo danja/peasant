@@ -144,3 +144,29 @@ test('a resumed interactive session can rewind before sending the next task', as
   assert.deepEqual(messages.filter((message) => message.role !== 'system'),
     [{ role: 'user', content: 'second task' }]);
 });
+
+test('/turns raises the limit for the session, and refuses what the setting would', async (t) => {
+  const { provider, invoke } = await setup(t);
+  const list = { chunks: [{
+    choices: [{
+      index: 0,
+      delta: { tool_calls: [{ index: 0, id: 'list', function: { name: 'ls', arguments: '{}' } }] },
+      finish_reason: 'tool_calls',
+    }],
+  }] };
+  provider.respond(list).respond(list).respond({ chunks: textChunks('finished') });
+  const result = await invoke(['--allow-all'], {
+    input: '/turns\nlook\n/turns many\n/turns 201\n/turns 2\ncontinue\n/exit\n',
+    env: { PEASANT_MAX_TURNS: '1' },
+  });
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /a task may take 1 turn\b/);
+  assert.match(result.stdout, /turn limit in 1 turn\b[^]*\/turns <n> raises it/);
+  assert.match(result.stdout, /\/turns must be a number/);
+  assert.match(result.stdout, /\/turns must be between 1 and 200/);
+  assert.match(result.stdout, /a task may take 2 turns/);
+  // One look before the raise; the second look and the answer after it.
+  assert.equal(provider.requests.filter((r) => r.body?.messages).length, 3);
+  assert.match(result.stdout, /finished/);
+  assert.equal(result.stdout.match(/stopped at the turn limit/g).length, 1);
+});

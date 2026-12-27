@@ -160,6 +160,11 @@ function readNumber(raw, name, { min, max, integer }) {
   return n;
 }
 
+// Exported because `/turns` sets the same limit and must accept the same range.
+export function readTurnLimit(raw, name) {
+  return readNumber(raw, name, { min: 1, max: 200, integer: true });
+}
+
 // No inline fallbacks: a setting that cannot be parsed is an error naming the
 // variable, not a silent reversion to the default. A typo in .env that halves
 // your throughput and says nothing is the failure this prevents.
@@ -179,7 +184,7 @@ export function preferences(env = {}) {
   set('compactAt', (r, n) => readNumber(r, n, { min: 0.1, max: 0.95, integer: false }));
   set('compactTo', (r, n) => readNumber(r, n, { min: 0.1, max: 0.9, integer: false }));
   set('replyReserve', (r, n) => readNumber(r, n, { min: 0, max: 0.8, integer: false }));
-  set('maxTurns', (r, n) => readNumber(r, n, { min: 1, max: 200, integer: true }));
+  set('maxTurns', readTurnLimit);
   set('keepRecent', (r, n) => readNumber(r, n, { min: 2, max: 50, integer: true }));
   set('maxOutputTokens', (r, n) => readNumber(r, n, { min: 256, max: 200_000, integer: true }));
   set('keepSessions', (r, n) => readNumber(r, n, { min: 1, max: 100_000, integer: true }));

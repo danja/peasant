@@ -105,12 +105,16 @@ peasant doctor           runtime, search engine, configuration, cost per turn
 ```
 
 In a session: `/help`, `/clear`, `/compact`, `/rewind`, `/providers`, `/tools`, `/tokens`,
-`/allow`, `/exit`. A trailing `\` or an unclosed ``` fence continues a line, so pasting a
+`/turns`, `/allow`, `/exit`. A trailing `\` or an unclosed ``` fence continues a line, so pasting a
 function is one turn rather than eight.
 
 `/rewind` restores the conversation to before its most recent interactive task
 and puts the original input back in the terminal prompt. The checkpoint
 survives compaction and resume. File changes stay on disk.
+
+`/turns 80` lets one task take 80 turns, for this session. The default is 25, or
+`PEASANT_MAX_TURNS`. A task that stops at the limit keeps its conversation, so
+raise it and type `continue`.
 
 ### Running from scripts
 
@@ -250,7 +254,8 @@ $ARGUMENTS
 
 `$REPOSITORY` is replaced by the web address of the project's git remote, without
 any user name or token in it. If there is none, the command says so and does not
-run. `examples/commands/` has two that use [DIM](docs/mcp.md#worked-example-dim).
+run. `examples/commands/` has two that use [DIM](docs/mcp.md#worked-example-dim),
+and three that [write, check and revise songs](docs/mcp.md#worked-example-songs).
 
 ## MCP
 

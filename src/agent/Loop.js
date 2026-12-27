@@ -37,6 +37,11 @@ export class Loop {
     this.#estimator = estimator;
   }
 
+  get maxTurns() { return this.#maxTurns; }
+
+  // Takes effect on the next run, or the next turn of one under way.
+  set maxTurns(n) { this.#maxTurns = n; }
+
   #tool(name) {
     return this.#tools.find((t) => t.name === name) ?? null;
   }
