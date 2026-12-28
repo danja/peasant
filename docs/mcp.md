@@ -315,8 +315,9 @@ The command turns the request into numbers first, and the report sets each besid
 Copy `effect.md` too, and use the list of tools above with `test_effect` in it. For effects alone, these
 are enough: `load_file`, `lint`, `get_diagnostics`, `describe_element`, `test_effect`, `check_stability`.
 
-A tape echo took 33 turns, and two changes to it 34 and 20, with 0.8, 0.6 and 0.3 million tokens in. A compressor took 60 and 2 million. How they got there is in
-[the worklog](entries/2026-12-27_claude_effect-command.md), and both are in the `circuits` folder of Valis.
+A tape echo took 33 turns, and two changes to it 34 and 20, with 0.8, 0.6 and 0.3 million tokens in. A bass compressor took 60 and 2 million, and wrote no report.
+After the command was reworded, a drum bus compressor took 14 turns and 0.12 million, and a stereo chorus 32 and 0.75 million. Type `/turns 60` first. How they got there is in
+[the worklog](entries/2026-12-27_claude_effect-command.md), and all four are in the `circuits` folder of Valis.
 
 How the instruments got there, in three runs, is in
 [the worklog](entries/2026-12-27_claude_instrument-command.md). The magpie itself is

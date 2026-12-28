@@ -27,6 +27,25 @@ spends Danja's subscription, so it cannot be done from here.
 Nothing else blocks. R1 remains answered: every Node major from 18 to 26 passes
 all fourteen checks on the target, and the floor is `>=22.0.0`.
 
+## Notice when a run is bogged down, and ask
+
+- [ ] Asked for by the user on 2026-12-28. A `/song-revise` run spent about ten
+      minutes and most of 70 tool calls searching Valis's source for one fact
+      about the score format, and changed nothing. It should have asked. Proposal:
+  - The agent loop, not the prompt, counts the turns since the run last made
+    progress: a file written or edited, or a tool result that is not a read or
+    a search. A build or test that fails the same way twice is not progress.
+  - After about 8 such turns, one line goes to the model: say in a sentence what
+    you are looking for, then use what you know, or ask.
+  - After about 15, the run stops and asks the user, with what is being looked
+    for, where it has looked, and two or three ways to go on. The answer goes in
+    as the next message.
+  - `peasant run` has nobody to ask. It ends with its own exit code and the
+    question as its last output, so that whoever started it can answer and
+    resume the session, and the rest of the turns are not used up.
+  - The limits are settings, and a request that is itself to read or search
+    ("explain this code") must not trip them. Test both with a scripted provider.
+
 ## Phase R, remaining
 
 - [ ] Decide the default model per provider. `mistral-vibe-cli-with-tools` and
@@ -264,6 +283,13 @@ From making a magpie with `/instrument`
 
 - [ ] **Run the last wording for a traced sound.** The key map at the top of the circuit
       and `play_keys` in place of single renders have not been tried on one.
+
+## Effects with Valis
+
+From `/effect` (`docs/entries/2026-12-27_claude_effect-command.md`).
+
+- [ ] **Try a drive and a reverb.** Echo, compression and chorus have been run. The chorus
+      failed until the command said what one measures, so another kind may too.
 
 ## Housekeeping
 
