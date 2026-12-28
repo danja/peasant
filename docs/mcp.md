@@ -131,6 +131,37 @@ global server without repeating its command, URL or token:
 `peasant mcp` lists what loaded, what each server offers, and which tools will
 ask before running.
 
+### Automatic tool selection
+
+Start `peasant` normally. Give a server a `when` array in your MCP configuration
+to connect it on the first relevant request. Peasant matches the service name
+and whole phrases, ignoring case and punctuation. Each new user request gets
+a fresh selection. A request can use several services, and the model can call
+`select_mcp` to bring in another service or resume a task. Servers without
+`when` keep their usual startup behavior. Connections are reused until exit.
+
+For example, add `"when": ["my notes", "bookmarks", "my calendar"]` to
+the existing DIM entry. A question about bookmarks can then use DIM, a coding
+question can use the built-ins, and a request about project notes and a song
+can use both DIM and Jiggy. Tool selection doesn't erase conversation history.
+Start a new session to separate contexts. Use `localOnly` for MCP results that
+must stay with local models.
+
+`/tools` shows automatic services and the active inventory. With more than 24
+active MCP tools, the model gets a compact name catalog and the tools named
+in each server's `pin` array. Use the server's original names. The model
+can call `load_mcp_tools` to load up to 12 other schemas at a time.
+Selection and pinning preserve project approvals, tool filters and permissions.
+
+Optional overrides work with interactive sessions, `run` and `mcp`.
+`peasant --mcp=dim` connects just DIM, `--mcp=dim,jiggy` connects both,
+and `--mcp=none` disables MCP. `peasant mcp` checks all configured services.
+`ask` and read-only runs never start MCP servers.
+
+After compaction Peasant checks the tool lists again. On a broken connection
+it attempts to reconnect without replaying the interrupted call. Check the
+project before repeating a write. If tool declarations change, restart Peasant.
+
 ## Worked example: DIM
 
 [DIM](https://github.com/danja/dim) is a personal information manager. Give
@@ -269,10 +300,25 @@ long as the two stay together.
 - **What it checks.** The report compares the renders with the recordings, and
   `sounds_like` picks the best of 21 descriptions. Background noise sways it, and it cannot name a
   note under half a second. It measures and does not listen, so play the demo.
-- **What has been tried.** A magpie, which is traced, and a handbell, which is a bank of modes fitted
-  from a recording. A sound that holds its pitch, such as a pipe, has not been tried.
+- **What has been tried.** A magpie, which is traced, a handbell, which is a bank of modes fitted
+  from a recording, and an organ pipe, which is a physical model.
+  The pipe took 51 turns, and two revisions of 33 and 34.
 
-How it got there, in three runs, is in
+### Audio effects
+
+`/effect <what it should do>` makes an effect, and `/effect <effect.ttl> <what to change>` changes one,
+keeping a copy as `before-1.ttl`. It needs no recording. `test_effect` in Valis sends a click, noise,
+tones and silence through the circuit and answers in about a second with the time, level and brightness of
+each echo, the response, how far a delay wavers, gain and distortion by level, and what each knob does.
+The command turns the request into numbers first, and the report sets each beside what was measured.
+
+Copy `effect.md` too, and use the list of tools above with `test_effect` in it. For effects alone, these
+are enough: `load_file`, `lint`, `get_diagnostics`, `describe_element`, `test_effect`, `check_stability`.
+
+A tape echo took 33 turns, and two changes to it 34 and 20, with 0.8, 0.6 and 0.3 million tokens in. A compressor took 60 and 2 million. How they got there is in
+[the worklog](entries/2026-12-27_claude_effect-command.md), and both are in the `circuits` folder of Valis.
+
+How the instruments got there, in three runs, is in
 [the worklog](entries/2026-12-27_claude_instrument-command.md). The magpie itself is
 `circuits/australian-magpie.ttl` in Valis.
 

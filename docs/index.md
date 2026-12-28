@@ -13,6 +13,9 @@
   measured
 - [`mcp.md`](mcp.md) — MCP over stdio and HTTP: configuring it, and what the
   transports have to get right from their own responses
+- [`jiggy.md`](jiggy.md): working in a Jiggy session and exporting it to REAPER
+- [`scripting.md`](scripting.md): `peasant run` from scripts, with its events and
+  exit codes
 - [`entries/`](entries/) — worklog, `YYYY-MM-DD_claude_title.md`
 - [`raw/`](raw/) — unedited probe output, kept so every figure above is traceable
 

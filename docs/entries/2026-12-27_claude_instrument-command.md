@@ -49,3 +49,23 @@ because each showed something missing in Valis, which was mended before the next
 - **`/instrument-revise` on run 4's bell**, "make it ring about twice as long": 18 turns, 229,086 in, one change. The
   ring went from 238 to 461 ms, and the pitch and the peak stayed.
 - **Give full paths to a server.** A relative download folder was made in Valis's own folder, not the workspace.
+
+## A sound that holds its pitch
+
+The third request was "a wooden organ pipe, one flue stop of a small church organ, with the soft chiff of air at the
+start of each note, that can play chords". It should be a physical model, and the command chose `val:Flute`.
+
+| Run | Turns | Tokens in | Result |
+|---|---|---|---|
+| `/instrument` | 51 | 1,386,031 | in tune and playable in chords, but the lowest octave was dead and neighbouring keys were up to 6.1 LU apart |
+| `/instrument-revise`, even keys | 33 | 987,813 | keys 36 to 84, 0.7 LU between neighbours |
+| `/instrument-revise`, the start of a note | 34 | 944,916 | the chiff 12 dB below the tone in place of 24, full level by 0.2 s |
+
+- **It found a fault in Valis and worked round it.** The flute model could not play its lowest octave. The run tried the
+  damping three times and then wrote a shorter range in the comment. The model was mended before the revision.
+- **A reverb makes held keys uneven.** At a mix of 0.18 single keys stood out by 6 LU. `play_keys` now names neighbours that differ and
+  says where to look, and the revision went straight there.
+- **It does not check what the request asks for by name.** The chiff was there and could hardly be heard. It was put right
+  only when asked for by figure. The command now has each thing the request names checked with a number.
+- **`sounds_like` is weak on one held note.** It gave a single pipe 0.01 to 0.27 as "a pipe organ"; `listen`, with two other
+  sentences, gave the same file 0.95.

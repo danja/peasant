@@ -262,8 +262,6 @@ From making a song with `/song` and `/song-revise`
 From making a magpie with `/instrument`
 (`docs/entries/2026-12-27_claude_instrument-command.md`).
 
-- [ ] **Try a sound that holds its pitch**, such as a pipe. The command sends it to a
-      physical model, and only a traced sound and a struck one have been run.
 - [ ] **Run the last wording for a traced sound.** The key map at the top of the circuit
       and `play_keys` in place of single renders have not been tried on one.
 
