@@ -61,6 +61,12 @@ async function runTask(term, ctx, env, task, { readOnly, signal, event }) {
   if (outcome.done?.reason === 'finished') {
     return { status: 'done', exit_code: 0, answer: outcome.done.result.content };
   }
+  // Nobody is here to answer, so the run ends rather than spending the rest of
+  // its turns. The session can be resumed with the answer.
+  if (outcome.done?.reason === 'question') {
+    term.line(term.paint(`  waiting for an answer: peasant --resume ${record.id}`, 'yellow'));
+    return { status: 'question', exit_code: 3, question: outcome.done.question };
+  }
   if (outcome.done?.reason === 'cut off') return { status: 'cut_off', exit_code: 2 };
   return outcome.done?.reason === 'turn limit'
     ? { status: 'turn_limit', exit_code: 2 }

@@ -9,6 +9,7 @@ import { specs } from '../tools/registry.js';
 import { ToolError } from '../tools/Tool.js';
 import { DECISION } from '../permission/Policy.js';
 import { isElided } from './elide.js';
+import { Progress, REFUSED, mustAsk, questionFor, readReply, reminder } from './progress.js';
 
 import { DEFAULTS } from '../config/preferences.js';
 
@@ -20,12 +21,14 @@ export class Loop {
   #prompt;
   #root;
   #maxTurns;
+  #remindAfter;
+  #askAfter;
   #maxToolResultChars;
   #budget;
   #compactor;
   #estimator;
 
-  constructor({ router, tools, prepareTools, policy, prompt, root, maxTurns = DEFAULTS.maxTurns, maxToolResultChars = DEFAULTS.maxToolResultChars, budget = null, compactor = null, estimator = null }) {
+  constructor({ router, tools, prepareTools, policy, prompt, root, maxTurns = DEFAULTS.maxTurns, remindAfter = DEFAULTS.remindAfter, askAfter = DEFAULTS.askAfter, maxToolResultChars = DEFAULTS.maxToolResultChars, budget = null, compactor = null, estimator = null }) {
     this.#router = router;
     this.#tools = tools;
     this.#prepareTools = prepareTools;
@@ -33,6 +36,8 @@ export class Loop {
     this.#prompt = prompt;
     this.#root = root;
     this.#maxTurns = maxTurns;
+    this.#remindAfter = remindAfter;
+    this.#askAfter = askAfter;
     this.#maxToolResultChars = maxToolResultChars;
     this.#budget = budget;
     this.#compactor = compactor;
@@ -53,12 +58,22 @@ export class Loop {
   //   tool-start  { name, args }
   //   tool-result { name, ok, content }
   //   turn        { n }
-  //   done        { reason, turns }
+  //   searching   { turns, asking }           -- turns that only looked, and what was done about it
+  //   done        { reason, turns }           -- with `question` when the reason is 'question'
   async *run(conversation, { signal, estimatedTokens = 2000 } = {}) {
     const latest = conversation.messages.at(-1);
     if (latest?.role === 'user') await this.#prepareTools?.(latest.content, signal);
     let current = conversation;
     let emptyReplies = 0;
+
+    // With nothing but reading tools, reading is the task.
+    const canAct = this.#tools.some((t) => t.mutates);
+    const progress = new Progress();
+    let reminded = false;
+    // Not cleared by progress: the model was told how to ask, and may do so later.
+    let told = false;
+    let asking = false;
+    let refusedTurns = 0;
 
     for (let turn = 1; turn <= this.#maxTurns; turn++) {
       yield { type: 'turn', n: turn };
@@ -133,6 +148,14 @@ export class Loop {
       current.assistant({ content: result.content, toolCalls: result.toolCalls });
 
       if (result.toolCalls.length === 0) {
+        if (!cutOff && told) {
+          const { question, text } = readReply(result.content, { asking });
+          yield {
+            type: 'done', reason: question ? 'question' : 'finished', turns: turn, conversation: current,
+            result: { ...result, content: text }, ...(question ? { question: text } : {}),
+          };
+          return;
+        }
         // Half an answer is not a finished task, however much of it there is.
         yield {
           type: 'done', reason: cutOff ? 'cut off' : 'finished', turns: turn, result, conversation: current,
@@ -143,15 +166,50 @@ export class Loop {
       // Every pending call must be answered, including the ones that failed --
       // an unanswered call leaves the conversation in a state some providers
       // reject outright and others quietly mishandle.
-      for (const call of result.toolCalls) {
+      const did = [];
+      let refused = 0;
+      for (const [i, call] of result.toolCalls.entries()) {
         yield { type: 'tool-start', name: call.name, args: call.args };
-        const { ok, content, localOnly } = await this.#runOne(call, signal, { cutOff });
+        const tool = this.#tool(call.name);
+        const refuse = asking && Progress.isLook(tool, call.args);
+        if (refuse) refused++;
+        const { ok, content, localOnly } = refuse
+          ? { ok: false, content: `Error: ${REFUSED}` }
+          : await this.#runOne(call, signal, { cutOff });
+        did.push({ tool, args: call.args, ok, content });
         if (localOnly && !current.localOnly) {
           current.restrict();
           yield { type: 'local-only', name: call.name };
         }
-        current.toolResult(call.id, content);
+        // The last result carries what the model has to be told, if anything.
+        let note = '';
+        if (i === result.toolCalls.length - 1 && canAct) {
+          const looking = progress.turn(did);
+          if (looking === 0) {
+            reminded = false;
+            asking = false;
+            refusedTurns = 0;
+          } else if (!asking && this.#askAfter > 0 && looking >= this.#askAfter) {
+            asking = true;
+            told = true;
+            note = mustAsk(looking);
+          } else if (!asking && !reminded && this.#remindAfter > 0 && looking >= this.#remindAfter) {
+            reminded = true;
+            told = true;
+            note = reminder(looking);
+          }
+        }
+        current.toolResult(call.id, content + note);
         yield { type: 'tool-result', name: call.name, ok, content };
+        if (note !== '') yield { type: 'searching', turns: progress.turns, asking };
+      }
+
+      // Told twice, and still searching: the question is asked for it.
+      if (refused > 0 && asking && ++refusedTurns >= 2) {
+        const question = questionFor(progress.looked);
+        yield { type: 'text', delta: question };
+        yield { type: 'done', reason: 'question', turns: turn, question, conversation: current };
+        return;
       }
     }
 

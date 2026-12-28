@@ -94,6 +94,12 @@ export class EventPrinter {
           + `${ev.attempt <= 1 ? ' — trying once more' : ''}`, 'yellow'));
         break;
 
+      case 'searching':
+        term.line(term.paint(
+          `  ${ev.turns} turns of searching and no change: `
+          + `${ev.asking ? 'it must act or ask now' : 'reminded to act or ask'}`, 'yellow'));
+        break;
+
       case 'compact-skipped':
         term.endLine();
         term.line(term.paint(`  not compacted: ${ev.reason}`, 'yellow'));

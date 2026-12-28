@@ -69,6 +69,15 @@ export const DEFAULTS = Object.freeze({
   // enough that a loop is caught while it is still cheap.
   maxTurns: 25,
 
+  // Turns in a row that only read or search, after which the model is reminded
+  // to say what it is after, and then after which it must ask. 0 turns one off.
+  //
+  // Measured over 42 real runs on 2026-12-28: four looked for ten turns
+  // together, three of which went on to finish. One reached fifteen, and it was
+  // lost, searching another project's source for a fact it could have asked for.
+  remindAfter: 10,
+  askAfter: 15,
+
   // Messages /compact leaves alone at the end of a conversation. Automatic
   // compaction knows the limit, so it keeps as much as compactTo allows instead
   // of counting. The most recent exchange is what the model is actually working from, and a summary
@@ -132,6 +141,8 @@ const ENV_KEYS = Object.freeze({
   compactTo: 'PEASANT_COMPACT_TO',
   replyReserve: 'PEASANT_REPLY_RESERVE',
   maxTurns: 'PEASANT_MAX_TURNS',
+  remindAfter: 'PEASANT_REMIND_AFTER',
+  askAfter: 'PEASANT_ASK_AFTER',
   keepRecent: 'PEASANT_KEEP_RECENT',
   maxOutputTokens: 'PEASANT_MAX_OUTPUT_TOKENS',
   keepSessions: 'PEASANT_KEEP_SESSIONS',
@@ -185,6 +196,8 @@ export function preferences(env = {}) {
   set('compactTo', (r, n) => readNumber(r, n, { min: 0.1, max: 0.9, integer: false }));
   set('replyReserve', (r, n) => readNumber(r, n, { min: 0, max: 0.8, integer: false }));
   set('maxTurns', readTurnLimit);
+  set('remindAfter', (r, n) => readNumber(r, n, { min: 0, max: 200, integer: true }));
+  set('askAfter', (r, n) => readNumber(r, n, { min: 0, max: 200, integer: true }));
   set('keepRecent', (r, n) => readNumber(r, n, { min: 2, max: 50, integer: true }));
   set('maxOutputTokens', (r, n) => readNumber(r, n, { min: 256, max: 200_000, integer: true }));
   set('keepSessions', (r, n) => readNumber(r, n, { min: 1, max: 100_000, integer: true }));

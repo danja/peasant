@@ -77,6 +77,7 @@ zero-dependency and no-native rules still matter, because they are what stop a
 - `src/agent/` — `Loop.js`, `Conversation.js`, `ContextBudget.js`, `Compactor.js`,
   `elide.js` (shortening old tool results and calls, and recognising the result),
   `TokenEstimator.js` (measured constants, calibrated at runtime), `prompt.js`,
+  `progress.js` (whether recent turns only searched, and what the model is told),
   `context-files.js` (`PEASANT.md` and `AGENTS.md`, capped and folded into the
   system prompt)
 - `src/tools/` — `Tool.js` (the interface), `schema.js` (the JSON Schema subset),

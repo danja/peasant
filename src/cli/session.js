@@ -285,6 +285,9 @@ async function interact(term, env, ctx, resume) {
       const { done } = await runTurn(term, loop, conversation, {
         signal, router: ctx.router, adopt: (shorter) => { conversation = shorter; },
       });
+      if (done?.reason === 'question') {
+        term.line(term.paint('  answer it, or say "go on" to let it search further', 'yellow'));
+      }
       if (done?.reason === 'turn limit') {
         term.line(term.paint('  stopped at the turn limit; /turns <n> raises it, then ask it to continue', 'yellow'));
       }
