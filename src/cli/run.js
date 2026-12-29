@@ -35,28 +35,20 @@ async function runTask(term, ctx, env, task, { readOnly, signal, event }) {
   // worth resuming rather than starting again, and it cost real tokens to get
   // that far.
   const record = Store.open({ env }).create({ root: ctx.root, keep: ctx.prefs.keepSessions });
-  record.sync(conversation.messages, 0);
+  const save = record.follow(conversation, record.sync(conversation.messages, 0));
   record.turn(1);
   term.line(term.paint(`  session ${record.id}`, 'grey'));
   event?.('run.session', { session: record.id });
 
-  let outcome;
-  let final = conversation;
-  try {
-    outcome = await runTurn(term, loop, conversation, {
-      signal, router: ctx.router, adopt: (shorter) => { final = shorter; },
-      onEvent: event && ((ev) => {
-        if (ev.type === 'turn') event('turn', { number: ev.n });
-        if (ev.type === 'provider') event('provider', { name: ev.name });
-        if (ev.type === 'tool-start') event('tool.started', { name: ev.name });
-        if (ev.type === 'tool-result') event('tool.completed', { name: ev.name, ok: ev.ok });
-      }),
-    });
-  } finally {
-    // Whatever happened, including an interrupt, what was reached is kept.
-    record.restrict(final);
-    record.reset(final.messages, { reason: 'final' });
-  }
+  const outcome = await runTurn(term, loop, conversation, {
+    signal, router: ctx.router, save,
+    onEvent: event && ((ev) => {
+      if (ev.type === 'turn') event('turn', { number: ev.n });
+      if (ev.type === 'provider') event('provider', { name: ev.name });
+      if (ev.type === 'tool-start') event('tool.started', { name: ev.name });
+      if (ev.type === 'tool-result') event('tool.completed', { name: ev.name, ok: ev.ok });
+    }),
+  });
   signal?.throwIfAborted();
   if (outcome.done?.reason === 'finished') {
     return { status: 'done', exit_code: 0, answer: outcome.done.result.content };

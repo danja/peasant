@@ -225,6 +225,27 @@ export class Session {
     for (let i = known; i < messages.length; i++) this.message(messages[i]);
     return messages.length;
   }
+
+  // Records one task while it runs: returns a function to call with the
+  // conversation whenever it may have grown. `known` is how much of it is on
+  // disk already. A different conversation is one compaction put in its place.
+  follow(conversation, known) {
+    let saved = conversation;
+    let restricted = false;
+    return (current) => {
+      if (current.localOnly && !restricted) {
+        this.restrict(current);
+        restricted = true;
+      }
+      if (current !== saved) {
+        this.reset(current.messages);
+        saved = current;
+        known = current.length;
+      } else {
+        known = this.sync(current.messages, known);
+      }
+    };
+  }
 }
 
 function firstUserLine(messages) {

@@ -32,6 +32,7 @@ Choose one output mode per run.
 | 64 | `usage` | The task or invocation needs correction |
 | 70 | `error` | A runtime error stopped the run |
 | 130 | `interrupted` | The run was interrupted |
+| 141 | none | Whatever was reading the output closed it, as `head` does, so the run stopped |
 
 A run whose last 15 turns only read or searched must act on what it knows or
 ask. If it asks, it ends with exit 3, and `question` says what it needs. Answer it with

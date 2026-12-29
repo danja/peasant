@@ -24,6 +24,19 @@ export class Terminal {
     this.#colour = colour ?? detectColour(out, env);
   }
 
+  // Calls `fn` when whatever was reading the output has gone, as after
+  // `peasant sessions | head`. Node reports that as an error on the stream, and
+  // one that nothing listens for ends the process with a stack trace. It comes
+  // once for each write that failed. Any other error is still thrown.
+  onReaderGone(fn) {
+    for (const stream of new Set([this.#out, this.#err])) {
+      stream.on('error', (e) => {
+        if (e.code !== 'EPIPE') throw e;
+        fn();
+      });
+    }
+  }
+
   get colourEnabled() { return this.#colour; }
   get isTTY() { return Boolean(this.#out.isTTY); }
   get columns() { return this.#out.columns ?? 80; }

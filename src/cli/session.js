@@ -280,10 +280,10 @@ async function interact(term, env, ctx, resume) {
     turns++;
     record.turn(turns, input);
 
-    const before = conversation;
     try {
       const { done } = await runTurn(term, loop, conversation, {
         signal, router: ctx.router, adopt: (shorter) => { conversation = shorter; },
+        save: record.follow(conversation, known),
       });
       if (done?.reason === 'question') {
         term.line(term.paint('  answer it, or say "go on" to let it search further', 'yellow'));
@@ -292,13 +292,7 @@ async function interact(term, env, ctx, resume) {
         term.line(term.paint('  stopped at the turn limit; /turns <n> raises it, then ask it to continue', 'yellow'));
       }
     } finally {
-      record.restrict(conversation);
-      if (conversation !== before) {
-        record.reset(conversation.messages);
-        known = conversation.length;
-      } else {
-        known = record.sync(conversation.messages, known);
-      }
+      known = conversation.length;
     }
     return true;
   });

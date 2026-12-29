@@ -6,6 +6,10 @@ import { Loop } from '../agent/Loop.js';
 import { TOOLS } from '../tools/registry.js';
 import { EventPrinter } from './EventPrinter.js';
 
+// The events after which the conversation may have grown. Not every event: saving
+// copies the message list, and text arrives a token at a time.
+const SAVE_AFTER = new Set(['compacted', 'tool-start', 'tool-result']);
+
 export function makeLoop({ router, policy, prompt, root, budget, compactor, estimator, tools, prepareTools, prefs }) {
   return new Loop({
     router,
@@ -22,14 +26,21 @@ export function makeLoop({ router, policy, prompt, root, budget, compactor, esti
 // return value cannot do that job: an interrupt or an error means there is none,
 // and the caller would save the conversation as it stood before compaction,
 // losing every step since.
-export async function runTurn(term, loop, conversation, { signal, router, onEvent, adopt }) {
+//
+// `save` is called with the conversation at every step, not once at the end: a
+// task can run for an hour, and a process that is killed runs no `finally`.
+export async function runTurn(term, loop, conversation, { signal, router, onEvent, adopt, save }) {
   const printer = new EventPrinter(term);
   let last = null;
   let live = conversation;
+  save?.(live);
 
   try {
     for await (const ev of loop.run(conversation, { signal })) {
       if (ev.type === 'compacted') { live = ev.conversation; adopt?.(live); }
+      // Before a tool runs as well as after, so the call that was under way when
+      // the process died is on record.
+      if (SAVE_AFTER.has(ev.type)) save?.(live);
       printer.handle(ev);
       onEvent?.(ev);
       if (ev.type === 'done') last = ev;
@@ -39,6 +50,7 @@ export async function runTurn(term, loop, conversation, { signal, router, onEven
     // in that state refuses every later message. Without this, one Ctrl-C would
     // cost the whole session instead of one request.
     const abandoned = live.abandonPending();
+    save?.(live);
     if (abandoned > 0) {
       term.endLine();
       term.line(term.paint(`  ${abandoned} tool call${abandoned === 1 ? '' : 's'} abandoned`, 'grey'));

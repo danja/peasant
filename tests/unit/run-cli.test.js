@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,19 +15,20 @@ async function setup(t) {
   const provider = await new FakeProvider().start();
   t.after(() => provider.stop());
   const home = path.join(root, 'home');
+  const start = (args, env = {}) => spawn(process.execPath, [bin, ...args], {
+    cwd: root,
+    env: {
+      PATH: process.env.PATH,
+      HOME: root,
+      PEASANT_HOME: home,
+      PEASANT_PROVIDERS: 'ollama',
+      OLLAMA_BASE_URL: provider.baseUrl,
+      ...env,
+    },
+    timeout: 5000,
+  });
   const invoke = (args, { input = '', env = {} } = {}) => new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [bin, ...args], {
-      cwd: root,
-      env: {
-        PATH: process.env.PATH,
-        HOME: root,
-        PEASANT_HOME: home,
-        PEASANT_PROVIDERS: 'ollama',
-        OLLAMA_BASE_URL: provider.baseUrl,
-        ...env,
-      },
-      timeout: 5000,
-    });
+    const child = start(args, env);
     let stdout = '';
     let stderr = '';
     child.stdout.setEncoding('utf8').on('data', (text) => { stdout += text; });
@@ -36,7 +37,7 @@ async function setup(t) {
     child.on('close', (code) => resolve({ code, stdout, stderr }));
     child.stdin.end(input);
   });
-  return { provider, invoke, home };
+  return { provider, invoke, start, home };
 }
 
 test('run reads piped tasks, offers read-only tools, and saves the answer', async (t) => {
@@ -170,3 +171,77 @@ test('/turns raises the limit for the session, and refuses what the setting woul
   assert.match(result.stdout, /finished/);
   assert.equal(result.stdout.match(/stopped at the turn limit/g).length, 1);
 });
+
+const lsCall = (id) => ({ chunks: [{ choices: [{
+  index: 0,
+  delta: { tool_calls: [{ index: 0, id, function: { name: 'ls', arguments: '{}' } }] },
+  finish_reason: 'tool_calls',
+}] }] });
+
+// Waits for the provider to be asked for the nth time, which is the only moment
+// at which it is known what the process has already done.
+async function asked(provider, n) {
+  const deadline = Date.now() + 5000;
+  while (provider.requests.filter((r) => r.body?.messages).length < n) {
+    assert.ok(Date.now() < deadline, `request ${n} never came`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+for (const [how, args, input] of [
+  ['an interactive session', ['--allow-all'], 'look around\n'],
+  ['a run', ['run', '--read-only', 'look around'], ''],
+]) {
+  test(`${how} killed in the middle of a task can be resumed from where it was`, async (t) => {
+    const { provider, invoke, start } = await setup(t);
+    provider.respond(lsCall('one')).respond(lsCall('two')).respond({ hang: true });
+    const child = start(args);
+    child.stdin.write(input);
+    const closed = new Promise((resolve) => child.on('close', resolve));
+    await asked(provider, 3);
+    child.kill('SIGKILL');
+    await closed;
+
+    provider.respond({ chunks: textChunks('done') });
+    const resumed = await invoke(['--allow-all', '--resume'], { input: 'go on\n/exit\n' });
+    assert.equal(resumed.code, 0, resumed.stderr);
+    const messages = provider.lastRequest.body.messages;
+    assert.deepEqual(messages.map((m) => m.tool_call_id ?? m.role),
+      ['system', 'user', 'assistant', 'one', 'assistant', 'two', 'user'], 'each step once, in order');
+    assert.equal(messages[1].content, 'look around');
+  });
+}
+
+test('a listing whose reader has gone ends quietly', async (t) => {
+  const { start, home } = await setup(t);
+  const dir = path.join(home, 'sessions');
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, '20260101T000000-aaaaaa.jsonl'), '{"type":"session","root":"/work"}\n');
+  const child = start(['sessions']);
+  child.stdout.destroy();
+  let stderr = '';
+  child.stderr.setEncoding('utf8').on('data', (text) => { stderr += text; });
+  const code = await new Promise((resolve) => child.on('close', resolve));
+  assert.equal(stderr, '');
+  assert.equal(code, 0);
+});
+
+for (const [how, args, input] of [
+  ['a run', ['run', '--read-only', 'look around'], ''],
+  ['an interactive session', ['--allow-all'], 'look around\n'],
+]) {
+  test(`${how} whose reader has gone stops, and keeps what it did`, async (t) => {
+    const { provider, start, home } = await setup(t);
+    provider.respond(lsCall('one')).respond({ hang: true });
+    const child = start(args);
+    child.stdout.destroy();
+    let stderr = '';
+    child.stderr.setEncoding('utf8').on('data', (text) => { stderr += text; });
+    child.stdin.write(input);
+    const code = await new Promise((resolve) => child.on('close', resolve));
+    assert.equal(code, 141, stderr);
+    assert.doesNotMatch(stderr, /EPIPE/);
+    const [file] = await readdir(path.join(home, 'sessions'));
+    assert.match(await readFile(path.join(home, 'sessions', file), 'utf8'), /"type":"session"/);
+  });
+}

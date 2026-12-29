@@ -301,6 +301,11 @@ From `/effect` (`docs/entries/2026-12-27_claude_effect-command.md`).
 
 ## Confirmed done
 
+- [x] **A killed task can be resumed, and a closed pipe no longer crashes.**
+      2026-12-29. `docs/entries/2026-12-29_claude_killed-tasks.md`. Not covered:
+      the reply being written when the process dies is lost, since a message is
+      recorded once it is complete.
+
 - [x] **A run that only searches is reminded, then has to act or ask.** 2026-12-28.
       `src/agent/progress.js`, `docs/scripting.md`, and
       `docs/entries/2026-12-28_claude_bogged-down.md`. Not covered: a run that

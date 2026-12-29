@@ -2,6 +2,19 @@
 
 Newest first. What happened, the root cause, and what now prevents it.
 
+## 2026-12-29: a killed task left nothing to resume
+
+**What happened.** Killing an interactive session in the middle of a long `/song`
+run lost the whole task. The session file held three records.
+
+**Root cause.** The conversation was written once, in a `finally` after the task
+ended, and a killed process runs no `finally`. `Store.js` promised crash safety,
+which was true of each write and not of when the writes happened. Every test
+interrupted a task politely.
+
+**Prevention.** `runTurn` saves at every step. `tests/unit/run-cli.test.js` kills
+a session and a run with `SIGKILL` and resumes both.
+
 ## 2026-12-24: shortening results threw away what had been learned
 
 **What happened.** Phase 7.2 shortened old tool results without asking for a

@@ -23,6 +23,9 @@ const PKG = JSON.parse(fs.readFileSync(
   path.resolve(fileURLToPath(import.meta.url), '../../package.json'), 'utf8',
 ));
 
+// What a shell reports for a command that SIGPIPE ended: 128 + 13.
+const READER_GONE = 141;
+
 const USAGE = `peasant ${PKG.version} -- ${PKG.description}
 
   peasant                  start an interactive session
@@ -137,6 +140,12 @@ async function main(argv) {
   const interactive = command === undefined;
   if (!interactive) process.on('SIGINT', onSigint);
 
+  // Work nobody can see is stopped. A listing is over by the time this is
+  // called, so it still ends with 0. The interactive session has no signal of
+  // its own to stop it by, and has saved every step so far.
+  const readerGone = new DOMException('nothing is reading the output', 'AbortError');
+  term.onReaderGone(() => (interactive ? process.exit(READER_GONE) : controller.abort(readerGone)));
+
   try {
     switch (command) {
       case undefined: return await session(term, env, { allowAll, resume, selected });
@@ -185,6 +194,7 @@ async function main(argv) {
       event?.('run.completed', { status: 'timeout', exit_code: 2 });
       return 2;
     }
+    if (signal.reason === readerGone) return READER_GONE;
     if (e?.name === 'AbortError') {
       term.endLine();
       term.error(term.paint('interrupted', 'grey'));

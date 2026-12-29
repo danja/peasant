@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -124,4 +125,31 @@ test('a repository is found from a subdirectory and from a worktree', (t) => {
   });
   assert.equal(repositoryOf(path.join(dir, 'main', 'src')), 'https://h.example/o/n');
   assert.equal(repositoryOf(path.join(dir, 'w')), 'https://h.example/o/n');
+});
+
+test('the shell commands /song gives work one at a time and joined into one', (t) => {
+  // A model joins them, and a path that leaned on $OLDPWD then pointed elsewhere.
+  const body = fs.readFileSync(path.resolve(import.meta.dirname, '../../examples/commands/song.md'), 'utf8');
+  const lines = body.split('\n').map((l) => l.trim());
+  const copy = lines.find((l) => l.startsWith('mkdir artifacts/NAME'));
+  const styles = lines.find((l) => l.includes('STYLE.ttl') && l.includes('>>'));
+  assert.ok(copy && styles, 'both commands were found');
+
+  for (const commands of [[copy, styles], [`${copy} && ${styles}`]]) {
+    const home = dirs(t, {
+      'github/valis/scripts/song/starter/song.ttl': 'song',
+      'github/valis/scripts/song/starter/score.ttl': 'score\n',
+      'github/valis/scripts/song/styles/STYLE.ttl': 'style\n',
+      'github/valis/scripts/song/styles/OTHER.ttl': 'other\n',
+      ...Object.fromEntries(['drum-machine', 'dub-bass', 'quadra-strings', 'dx7-epiano', 'harp', 'reverb-return']
+        .map((name) => [`github/valis/circuits/${name}.ttl`, name])),
+      'work/artifacts/keep': '',
+    });
+    const cwd = path.join(home, 'work');
+    // The shell and the starting directory the bash tool uses for every call.
+    for (const c of commands) execFileSync('/bin/sh', ['-c', c], { cwd, env: { ...process.env, HOME: home } });
+    const song = path.join(cwd, 'artifacts', 'NAME');
+    assert.equal(fs.readFileSync(path.join(song, 'score.ttl'), 'utf8'), 'score\nstyle\nother\n');
+    assert.equal(fs.readdirSync(path.join(song, 'circuits')).length, 6);
+  }
 });
