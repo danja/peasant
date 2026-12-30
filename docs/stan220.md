@@ -1,0 +1,14 @@
+For the edge-case wandering — the biggest win is moving routine optimization out of the LLM's hands and into a deterministic loop, and using AI for what it is good at. My own take: AI pays off in music when it speeds up the mechanics and leaves you more time for creativity. That's the opposite of prompt-to-song tools like Suno, where the model composes the music itself. Letting a small model pick every knob value freely is halfway back to that; letting it route buses, set up chains or state a target loudness/spectral balance while a numeric loop hits the target is very different.
+
+On "listening back" algorithms — keep the output to ~10–12 scalars and deltas, never raw FFT arrays:
+- Loudness-match first (BS.1770 integrated LUFS). If you compare raw dBFS between renders, any model learns "louder = better". Compare relative band shares instead, and report LUFS only as its own target.
+- 5 perceptual zone shares (sub 20–120 Hz, low-mid 120–400 Hz for mud, mid 400 Hz–2 kHz, presence 2–5 kHz for harshness, air 5–20 kHz) as 10*log10(zone_power/total_power) + spectral centroid (sum(f*P)/sum(P)) for brightness. Five bands are plenty for a tiny model.
+- Dynamics: PLR = true_peak_dBTP (4x oversampled) - integrated LUFS, plus LRA from short-term loudness blocks. If a "louder master" tweak moves LUFS +2 dB but drops PLR from 10 to 4, the model is squashing transients.
+- Phase/width: broadband L/R correlation, low-passed (<120 Hz) correlation and side/mid ratio. Low-band correlation dropping under ~0.5 warns of bass thinning on mono systems.
+
+That is also exactly where my own server can be used for routine optimizations. I build Stainless REAPER MCP (MIT): https://github.com/stan220/stainless-reaper-mcp . Beyond exposing REAPER controls to Claude/Codex/Kimi/local models, it has closed-loop routines that run deterministically on the Rust side instead of burning LLM turns:
+
+- fx_tune_multi tunes 1–8 FX parameters together toward a weighted target vector (lufs_i, lra, true_peak, rms_db, band_db at specific Hz, side/mid or correlation bands) with min/max limits and a hard render budget (max_renders). It does baseline + sensitivity probes + candidates itself and restores the best found vector (or initial values on failure), with dry_run to plan renders first.
+- fx_set_param with verify_audio renders before/after a write to confirm the change is actually audible, and revert_if_silent rolls back silent tweaks; compare_audio_files does offline A/B of two renders.
+
+For Peasant, a similar split could work well: your 1.5B model picks musical intent and maybe 1–3 candidate parameter directions from a short named list, and a tiny deterministic scorer/reverter handles render -> measure -> revert-if-worse with a strict render budget. All the DSP above (LRA/true-peak, 1/1 and 1/3 octave bands, the 5 zones, centroid, stereo/low correlations) is pure Rust with no neural libs — formulas in src/audio_dsp.rs in the repo if useful.

@@ -194,7 +194,7 @@ order, for 5,197 to 9,536 tokens.
 
 [Valis](https://github.com/danja/valis) is a synthesiser with an MCP server that
 also writes, renders, checks and mixes songs. Three commands in
-`examples/commands/` use eight of its 52 tools:
+`examples/commands/` use seven of its 56 tools:
 
 | Command | What it does |
 |---|---|
@@ -210,12 +210,12 @@ that holds the songs in `artifacts/`, and run `peasant mcp` there once to approv
 { "mcpServers": {
     "valis": {
       "url": "http://localhost:7676/mcp",
-      "tools": ["build_song", "check_song", "mix_song", "find_sounds", "freesound_search", "freesound_download"]
+      "tools": ["build_song", "check_song", "mix_song", "tune_mix", "find_sounds", "freesound_search", "freesound_download"]
     }
 } }
 ```
 
-Every tool listed is sent with every turn, which is why there are only six. The
+Every tool listed is sent with every turn, which is why there are only seven. The
 last three are for recorded sounds, when a request asks for them. `/song` first
 looks on this computer with `find_sounds`, in Valis's `audio/` and the `samples/`
 of earlier songs, and takes a file only if it matches well and its licence is
@@ -241,6 +241,14 @@ When a request names a style, `/song` starts from Valis's own patterns for it
 through the request a sentence at a time and says which line of the score does
 each thing, because a model that sets its own promises can keep them all and
 still leave out part of what was asked.
+
+The balance of a mix is not left to the model either. `mix_song` replies with thirteen figures, such as the share of
+the power between 120 and 400 Hz. The model chooses at most one aim from a short list (`less-mud`, `brighter`) and
+which parts may move, and `tune_mix` tries the levels, compares them at one loudness, and reports the best or says that
+nothing was better. The model writes those values in the song and mixes the next version. The split was suggested by
+the author of [Stainless REAPER MCP](https://github.com/stan220/stainless-reaper-mcp), and both tools need a Valis of
+30 December 2026 or later. The [Valis documentation](https://github.com/danja/valis/blob/main/docs/measuring.md#tuning-towards-a-figure)
+lists the aims.
 
 The check measures; it does not listen. A song that passes it still needs ears.
 
@@ -312,8 +320,9 @@ tones and silence through the circuit and answers in about a second with the tim
 each echo, the response, how far a delay wavers, gain and distortion by level, and what each knob does.
 The command turns the request into numbers first, and the report sets each beside what was measured.
 
-Copy `effect.md` too, and use the list of tools above with `test_effect` in it. For effects alone, these
-are enough: `load_file`, `lint`, `get_diagnostics`, `describe_element`, `test_effect`, `check_stability`.
+Copy `effect.md` too, and use the list of tools above with `test_effect` and `tune_circuit` in it. For effects alone, these
+are enough: `load_file`, `lint`, `get_diagnostics`, `describe_element`, `test_effect`, `tune_circuit`, `check_stability`.
+`tune_circuit` finds the knob settings that meet the targets, up to 16 tries in one call, where the model used to guess at them one test at a time.
 
 A tape echo took 33 turns, and two changes to it 34 and 20, with 0.8, 0.6 and 0.3 million tokens in. A bass compressor took 60 and 2 million, and wrote no report.
 After the command was reworded, a drum bus compressor took 14 turns and 0.12 million, and a stereo chorus 32 and 0.75 million. Type `/turns 60` first. How they got there is in

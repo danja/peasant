@@ -18,6 +18,15 @@ Kept current at the end of any session that changes it.
 - [x] ~~Install `rg` on the development machine~~: done 2026-12-24, version 14.1.0.
       `npm test` now passes with nothing skipped.
 
+## Tuning songs and effects with Valis
+
+- [ ] **Restart Valis** from its new build. An older one has no `tune_mix` or `tune_circuit`.
+- [ ] **Copy the commands again**: `cp examples/commands/{song,song-revise,effect}.md ~/.config/peasant/commands/`
+- [ ] **Add the tools to `.peasant/mcp.json`** where you work: `tune_mix` for songs, `tune_circuit` for effects
+      ([docs/mcp.md](docs/mcp.md#worked-example-songs)). Then run `peasant mcp` there to approve the change.
+- [ ] **Start the local model on port 8081** and try one `/song-revise` and one `/effect`. It was not running on 30 December.
+- [ ] **Listen to a mix before and after tuning.** The figures were met; nobody has heard the result.
+
 ## Three new free providers — each needs one run to verify
 
 Added 2026-09-28 (`docs/providers.md`, "Free tiers surveyed"). None could be

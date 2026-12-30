@@ -13,6 +13,8 @@
   measured
 - [`mcp.md`](mcp.md) — MCP over stdio and HTTP: configuring it, and what the
   transports have to get right from their own responses
+- [`stan220.md`](stan220.md): advice from the author of Stainless REAPER MCP on
+  measuring and tuning audio, as received
 - [`jiggy.md`](jiggy.md): working in a Jiggy session and exporting it to REAPER
 - [`scripting.md`](scripting.md): `peasant run` from scripts, with its events and
   exit codes

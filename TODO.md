@@ -257,6 +257,10 @@ From making a song with `/song` and `/song-revise`
       Most is the conversation sent again at each turn. `build_song` does in one
       call what took four; what is left is reading and editing the score.
 
+- [ ] **Try `tune_mix` with the model.** The commands now have the model choose an aim and Valis find
+      the levels (`docs/entries/2026-12-30_claude_tuning-loop.md`). The tools were tried without a
+      model. Run one `/song-revise` request with the old wording and the new, and compare turns, tokens and figures.
+
 ## Instruments with Valis
 
 From making a magpie with `/instrument`
@@ -271,6 +275,8 @@ From `/effect` (`docs/entries/2026-12-27_claude_effect-command.md`).
 
 - [ ] **Try a drive and a reverb.** Echo, compression and chorus have been run. The chorus
       failed until the command said what one measures, so another kind may too.
+- [ ] **Try `/effect` with `tune_circuit`.** It should save most of the turns spent changing one value
+      at a time. Compare with the turns in the worklog above.
 
 ## Housekeeping
 
