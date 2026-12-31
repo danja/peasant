@@ -60,7 +60,20 @@ peasant works on the directory you start it in. Keep keys in
 1. Build and start [Valis](https://github.com/danja/valis#building). The standalone
    app starts its MCP server by itself, on port 7676. The commands expect the
    checkout at `~/github/valis`, because they copy its patterns and starter files.
-2. Copy the commands: `mkdir -p ~/.config/peasant/commands && cp examples/commands/*.md ~/.config/peasant/commands/`
+2. Install the example commands from the root of the Peasant checkout.
+
+   ```sh
+   mkdir -p ~/.config/peasant/commands
+   cp examples/commands/*.md ~/.config/peasant/commands/
+   ```
+
+   **Missing `/song` in `/help`?** Peasant doesn't load `examples/commands/`
+   automatically. Check that `song.md` is in the directory above or in
+   `.peasant/commands/` in your working folder. If you set `PEASANT_HOME`,
+   use `$PEASANT_HOME/commands/` for user commands. Otherwise, if you set
+   `XDG_CONFIG_HOME`, use `$XDG_CONFIG_HOME/peasant/commands/`.
+   Restart Peasant and check `/help` again.
+
 3. In the folder you want to work in, create `.peasant/mcp.json`. This one is for songs:
 
    ```json
