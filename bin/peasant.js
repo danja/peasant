@@ -18,6 +18,7 @@ import { providers, models, doctor } from '../src/cli/info.js';
 import { sessions } from '../src/cli/sessions.js';
 import { mcp } from '../src/cli/mcp.js';
 import { mcpServer } from '../src/cli/mcp-server.js';
+import { serve } from '../src/cli/serve.js';
 
 const PKG = JSON.parse(fs.readFileSync(
   path.resolve(fileURLToPath(import.meta.url), '../../package.json'), 'utf8',
@@ -30,6 +31,7 @@ const USAGE = `peasant ${PKG.version} -- ${PKG.description}
 
   peasant                  start an interactive session
   peasant --resume [id]    continue the last session in this directory, or one by id
+  peasant serve            the interactive session in a browser; --resume works here too
   peasant sessions         list kept sessions
   peasant mcp              list configured MCP servers and the tools they offer
   peasant jiggy-export <session> <new-folder> [intent.json]
@@ -42,6 +44,8 @@ const USAGE = `peasant ${PKG.version} -- ${PKG.description}
   peasant doctor           check the runtime, the search engine and the configuration
 
   --mcp=NAME,...           select MCP servers for a session, run or mcp (none disables MCP)
+  --host=ADDRESS           for serve, where to listen: the whole network unless given, 127.0.0.1 for this machine only
+  --port=NUMBER            for serve, 4180 unless given
   --allow-all              run tools without asking
   --answer-only            for run, print only the final answer to stdout
   --json                   for run, print versioned JSONL events to stdout
@@ -103,8 +107,8 @@ async function main(argv) {
   if (choices.length) {
     const names = choices[0].slice(6).split(',').map(s => s.trim());
     if (choices.length !== 1 || names.some(n => !n) || (names.includes('none') && names.length > 1)
-        || ![undefined, 'mcp', 'run'].includes(command) || argv.includes('--read-only')) {
-      term.error('Use --mcp=name,other or --mcp=none once with mcp, an interactive session or a writable run.');
+        || ![undefined, 'mcp', 'run', 'serve'].includes(command) || argv.includes('--read-only')) {
+      term.error('Use --mcp=name,other or --mcp=none once with mcp, an interactive session, serve or a writable run.');
       return 64;
     }
     selected = new Set(names[0] === 'none' ? [] : names);
@@ -124,6 +128,19 @@ async function main(argv) {
   }
   if (timeoutArg && (!Number.isInteger(timeout) || timeout < 1 || timeout > 86_400)) {
     term.error('--timeout requires --timeout=SECONDS, from 1 to 86400');
+    return 64;
+  }
+
+  const valueOf = (flag) => argv.find((arg) => arg === flag || arg.startsWith(`${flag}=`))?.slice(flag.length + 1);
+  const host = valueOf('--host');
+  const portArg = valueOf('--port');
+  const port = portArg === undefined ? undefined : Number(portArg);
+  if ((host !== undefined || port !== undefined) && command !== 'serve') {
+    term.error('--host and --port are only supported by serve');
+    return 64;
+  }
+  if (host === '' || portArg === '' || (port !== undefined && !(Number.isInteger(port) && port >= 0 && port <= 65_535))) {
+    term.error('serve takes --host=ADDRESS and --port=NUMBER, from 0 to 65535');
     return 64;
   }
 
@@ -149,6 +166,12 @@ async function main(argv) {
   try {
     switch (command) {
       case undefined: return await session(term, env, { allowAll, resume, selected });
+      case 'serve':
+        if (words.length > 0) {
+          term.error('usage: peasant serve [--host=ADDRESS] [--port=NUMBER]');
+          return 64;
+        }
+        return await serve(term, env, { allowAll, resume, selected, host, port, signal });
       case 'jiggy-export': {
         if (words.length < 2 || words.length > 3) {
           term.error('usage: peasant jiggy-export <session> <new-folder> [intent.json]');

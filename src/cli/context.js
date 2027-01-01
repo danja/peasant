@@ -15,7 +15,7 @@ import { TOOLS } from '../tools/registry.js';
 import { taskTools } from '../mcp/task-tools.js';
 import { loadContext, renderContext } from '../agent/context-files.js';
 
-export async function build(term, env, { allowAll = false, readOnly = false, signal, quiet = false, mcp = true, selected } = {}) {
+export async function build(term, env, { allowAll = false, readOnly = false, signal, quiet = false, mcp = true, selected, choose } = {}) {
   const root = workspaceRoot();
 
   const { router, clients, failed, skipped, prefs } = await connect(env, {
@@ -28,7 +28,7 @@ export async function build(term, env, { allowAll = false, readOnly = false, sig
     term.error(term.paint(`  ${f.name} unavailable: ${f.error}`, 'yellow'));
   }
 
-  const prompt = new Prompt({ terminal: term });
+  const prompt = new Prompt({ terminal: term, choose });
 
   const estimator = new TokenEstimator();
   const budget = new ContextBudget({ estimator, compactAt: prefs.compactAt, compactTo: prefs.compactTo, replyReserve: prefs.replyReserve });

@@ -129,6 +129,12 @@ export const DEFAULTS = Object.freeze({
 
   // Give local models time to load while bounding silence on hosted providers.
   streamIdleMs: 60_000,
+
+  // How much of a session `peasant serve` shows a browser that connects late or
+  // comes back, in characters. The conversation itself is not affected. Enough
+  // for several long tasks, and small enough to send again each time a phone
+  // wakes up.
+  webBacklogChars: 200_000,
 });
 
 // Environment variable for each, so everything tunable is tunable from .env.
@@ -149,6 +155,7 @@ const ENV_KEYS = Object.freeze({
   toolCheckTimeoutMs: 'PEASANT_TOOL_CHECK_TIMEOUT_MS',
   mcpConnectTimeoutMs: 'PEASANT_MCP_CONNECT_TIMEOUT_MS',
   streamIdleMs: 'PEASANT_STREAM_IDLE_MS',
+  webBacklogChars: 'PEASANT_WEB_BACKLOG',
 });
 
 export const TUNABLE_ENV_VARS = Object.freeze(Object.values(ENV_KEYS));
@@ -204,6 +211,7 @@ export function preferences(env = {}) {
   set('toolCheckTimeoutMs', (r, n) => readNumber(r, n, { min: 1_000, max: 600_000, integer: true }));
   set('mcpConnectTimeoutMs', (r, n) => readNumber(r, n, { min: 100, max: 600_000, integer: true }));
   set('streamIdleMs', (r, n) => readNumber(r, n, { min: 100, max: 600_000, integer: true }));
+  set('webBacklogChars', (r, n) => readNumber(r, n, { min: 1_000, max: 10_000_000, integer: true }));
 
   return Object.freeze(out);
 }

@@ -13,11 +13,15 @@ export class Prompt {
   #terminal;
   #input;
   #interactive;
+  #chooser;
 
-  constructor({ terminal, input = process.stdin } = {}) {
+  // `choose`, when given, answers in place of the keyboard: it is called with
+  // { question, choices, signal } and resolves to one of the choices.
+  constructor({ terminal, input = process.stdin, choose = null } = {}) {
     this.#terminal = terminal;
     this.#input = input;
-    this.#interactive = Boolean(input.isTTY);
+    this.#chooser = choose;
+    this.#interactive = choose !== null || Boolean(input.isTTY);
   }
 
   get interactive() { return this.#interactive; }
@@ -102,7 +106,9 @@ export class Prompt {
     term.write(question);
 
     for (;;) {
-      const choice = interpret(await this.#readKey(signal), keys);
+      const choice = this.#chooser
+        ? await this.#chooser({ question, choices: [...new Set(Object.values(keys))], signal })
+        : interpret(await this.#readKey(signal), keys);
       if (!choice) continue;
       // Nothing else echoes -- see #readKey -- so the feedback is written here,
       // once. The word rather than the letter, because `y` alone at the end of

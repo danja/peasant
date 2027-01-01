@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="color-scheme" content="dark light">
+<title>peasant</title>
+<link rel="stylesheet" href="/page.css">
+<script type="module" src="/page.js"></script>
+</head>
+<body>
+<form id="login" hidden>
+  <h1>peasant</h1>
+  <label for="token">Access token, as shown where peasant serve is running</label>
+  <input id="token" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+  <p id="login-error" role="alert"></p>
+  <button>Connect</button>
+</form>
+
+<main id="app" hidden>
+  <header>
+    <strong id="workspace"></strong>
+    <span id="link" role="status"></span>
+    <button id="sessions" type="button">Sessions</button>
+    <button id="new" type="button">New</button>
+  </header>
+  <div id="log" role="log" tabindex="0"></div>
+  <p id="status" role="status"></p>
+  <section id="question" aria-live="assertive" hidden>
+    <p id="question-text"></p>
+    <div id="choices"></div>
+  </section>
+  <form id="compose">
+    <textarea id="text" rows="1" placeholder="Ask, or /help" aria-label="Message"></textarea>
+    <button id="send" disabled>Send</button>
+    <button id="stop" type="button" hidden>Stop</button>
+  </form>
+</main>
+
+<dialog id="picker" aria-labelledby="picker-title">
+  <h2 id="picker-title">Sessions here</h2>
+  <div id="list"></div>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+</body>
+</html>

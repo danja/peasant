@@ -34,6 +34,30 @@ export function stripContinuations(text) {
   return text.replace(/\\\n/g, '\n');
 }
 
+// What a failed request looks like, here and in a browser.
+export function reportFailure(term, e) {
+  term.endLine();
+  if (e?.name === 'AbortError') {
+    term.line(term.paint('  interrupted', 'grey'));
+    return;
+  }
+  term.error(term.paint(e.message, 'red'));
+  // A 400 is the conversation being unacceptable rather than the provider being
+  // unavailable, so retrying the same thing repeats it exactly. Saying so is the
+  // difference between a stuck session and a recoverable one.
+  if (/HTTP 400|bad request|invalid message/i.test(e.message)) {
+    term.error(term.paint(
+      '  this will repeat until the conversation changes — /clear starts a fresh one', 'grey'));
+  } else if (/no provider can serve/i.test(e.message)) {
+    // Reaching this means compaction could not get the conversation under the
+    // smallest available budget, so repeating the request repeats the
+    // arithmetic. Say what would change it.
+    term.error(term.paint(
+      '  /compact reduces the conversation, /clear starts again, and a provider with more'
+      + ' headroom in PEASANT_PROVIDERS avoids it entirely', 'grey'));
+  }
+}
+
 export class Repl {
   #terminal;
   #input;
@@ -126,29 +150,7 @@ export class Repl {
         const keepGoing = await handle(trimmed, { signal: this.#controller.signal });
         if (keepGoing === false) break;
       } catch (e) {
-        if (e?.name === 'AbortError') {
-          this.#terminal.endLine();
-          this.#terminal.line(this.#terminal.paint('  interrupted', 'grey'));
-        } else {
-          this.#terminal.endLine();
-          this.#terminal.error(this.#terminal.paint(e.message, 'red'));
-          // A 400 is the conversation being unacceptable rather than the
-          // provider being unavailable, so retrying the same thing repeats it
-          // exactly. Saying so is the difference between a stuck session and a
-          // recoverable one.
-          if (/HTTP 400|bad request|invalid message/i.test(e.message)) {
-            this.#terminal.error(this.#terminal.paint(
-              '  this will repeat until the conversation changes — /clear starts a fresh one',
-              'grey'));
-          } else if (/no provider can serve/i.test(e.message)) {
-            // Reaching this means compaction could not get the conversation
-            // under the smallest available budget, so repeating the request
-            // repeats the arithmetic. Say what would change it.
-            this.#terminal.error(this.#terminal.paint(
-              '  /compact reduces the conversation, /clear starts again, and a provider with more'
-              + ' headroom in PEASANT_PROVIDERS avoids it entirely', 'grey'));
-          }
-        }
+        reportFailure(this.#terminal, e);
       } finally {
         this.#busy = false;
         this.#controller = null;

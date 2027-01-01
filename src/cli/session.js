@@ -37,17 +37,20 @@ const COMMANDS = {
   '/exit': 'leave',
 };
 
-export async function session(term, env, { allowAll, selected, resume = null }) {
-  const ctx = await build(term, env, { allowAll, selected });
+// `front` takes the place of the keyboard, for `peasant serve`: it has the start()
+// and prefill() of a Repl, and choose() for the permission questions. Everything
+// else is the same session.
+export async function session(term, env, { allowAll, selected, resume = null, signal, front = null }) {
+  const ctx = await build(term, env, { allowAll, selected, signal, choose: front?.choose });
   try {
-    return await interact(term, env, ctx, resume);
+    return await interact(term, env, ctx, resume, front);
   } finally {
     await closeServers(ctx.mcpClients);
     await ctx.closeResources?.();
   }
 }
 
-async function interact(term, env, ctx, resume) {
+async function interact(term, env, ctx, resume, front) {
   if (!assertCanAsk(term, ctx.policy, ctx.prompt)) return 64;
 
   const loop = makeLoop(ctx);
@@ -116,7 +119,7 @@ async function interact(term, env, ctx, resume) {
 
   term.line(term.paint(`  session ${record.id}`, 'grey'));
 
-  const repl = new Repl({ terminal: term, historyFile });
+  const repl = front ?? new Repl({ terminal: term, historyFile });
 
   await repl.start(async (line, { signal }) => {
     const input = line;

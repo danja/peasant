@@ -38,6 +38,29 @@ export function strip(s) {
   return String(s).replace(ANSI_RE, '');
 }
 
+const NAMES = new Map(Object.entries(CODES).map(([name, code]) => [code, name]));
+
+// For a display that is not a terminal: returns a function from written text to
+// [{ text, styles }], where styles are the names in CODES. It remembers the
+// style in force, because one write may open a colour and a later one close it.
+export function spanReader() {
+  let styles = [];
+  return (text) => {
+    const spans = [];
+    let at = 0;
+    const take = (end) => { if (end > at) spans.push({ text: text.slice(at, end), styles }); };
+    for (const m of text.matchAll(ANSI_RE)) {
+      take(m.index);
+      at = m.index + m[0].length;
+      const name = NAMES.get(m[0]);
+      if (name === 'reset') styles = [];
+      else if (name) styles = [...styles, name];
+    }
+    take(text.length);
+    return spans;
+  };
+}
+
 // Visible width, ignoring escapes. Not grapheme-perfect -- wide CJK characters
 // are counted as one -- but correct for the ASCII the UI actually lays out.
 export function width(s) {

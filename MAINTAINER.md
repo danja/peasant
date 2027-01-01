@@ -18,6 +18,14 @@ Kept current at the end of any session that changes it.
 - [x] ~~Install `rg` on the development machine~~: done 2026-12-24, version 14.1.0.
       `npm test` now passes with nothing skipped.
 
+## `peasant serve` from a phone
+
+- [ ] **Try it from a real phone.** Run `peasant serve` in a repository
+      and open the address it prints. It was driven on 1 January 2027 in headless
+      Firefox on this machine only, with a fake provider. Things to look at: typing
+      with the on-screen keyboard, and the session coming back after the phone has
+      slept. If the phone cannot connect, check for a firewall on port 4180.
+
 ## Tuning songs and effects with Valis
 
 - [ ] **Restart Valis** from its new build. An older one has no `tune_mix` or `tune_circuit`.

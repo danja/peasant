@@ -93,6 +93,12 @@ zero-dependency and no-native rules still matter, because they are what stop a
   `agent.js`, `commands.js` (custom slash commands from files) and
   `repository.js` (the workspace's git remote, read without running git).
   `bin/peasant.js` is dispatch only.
+- `src/web/`: the browser front end of `peasant serve`. `server.js` (HTTP and the
+  token check), `Channel.js` (the log every browser sees), `Front.js` (stands in for
+  the keyboard: a `Repl` and the permission prompt's answers), `WebTerminal.js` (a
+  `Terminal` that prints to a `Channel`), `token.js`, and `page/`, which runs in the
+  browser. The session itself is `src/cli/session.js`, the same one the terminal
+  uses. See `docs/serve.md`
 - `src/mcp/` — `JsonRpc.js`, `StdioTransport.js`, `HttpTransport.js`,
   `Client.js`, `adapt.js` (server tools become peasant tools), `config.js`,
   `connect.js`. Both transports; see `docs/mcp.md`
@@ -125,6 +131,7 @@ being broken — and if the answer is "a careful reader", write the check instea
 | Every tool declares `mutates`; the permission policy reads nothing else | same |
 | No tool reads or writes outside the workspace | `tests/unit/tools.test.js` |
 | Compaction keeps the user's latest request word for word, and every call with its answer | `tests/unit/context-budget.test.js` |
+| `peasant serve` gives nothing but its page without the token | `tests/unit/web.test.js` |
 | Every preference is read by the code it controls | `tests/guard/preferences-used.test.js`, `tests/unit/settings-reach.test.js` |
 | A repository's files cannot start a server, receive a key through one, or move peasant's records unapproved | `tests/unit/mcp-trust.test.js` |
 | What a `localOnly` MCP server returns is sent only to local providers | `tests/unit/local-only.test.js` |

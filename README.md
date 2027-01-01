@@ -131,6 +131,7 @@ peasant                  an interactive session
 peasant --resume [id]    continue the last session here, or one by id
 peasant ask <prompt>     one question, with no tools and no file access
 peasant run <task|->     one task with tools, or read the task from stdin
+peasant serve            the interactive session, in a browser on another machine
 peasant sessions         list kept sessions
 peasant mcp              configured MCP servers and their tools
 peasant mcp-server [dir] serve peasant as a read-only subagent over MCP
@@ -146,6 +147,12 @@ long conversation, and `/tokens` shows what it costs.
 
 For scripts, `peasant run` has `--read-only`, `--json`, `--answer-only` and
 `--timeout`. The events and exit codes are in [docs/scripting.md](docs/scripting.md).
+
+**From another machine.** `peasant serve`, run in the repository,
+prints an address to open in a browser on the same network. It is the same session,
+with the same commands and permission questions, and the work still happens on the
+machine running peasant. Read [docs/serve.md](docs/serve.md) first: the access token
+lets its holder run commands as you.
 
 **Project instructions.** A `PEASANT.md` in the repository, or else an `AGENTS.md`,
 is added to the system prompt, up to 8,000 characters. It is resent on every turn,

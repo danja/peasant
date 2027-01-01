@@ -18,6 +18,8 @@
 - [`jiggy.md`](jiggy.md): working in a Jiggy session and exporting it to REAPER
 - [`scripting.md`](scripting.md): `peasant run` from scripts, with its events and
   exit codes
+- [`serve.md`](serve.md): `peasant serve`, the interactive session in a browser on
+  another machine, and what protects it
 - [`entries/`](entries/) — worklog, `YYYY-MM-DD_claude_title.md`
 - [`raw/`](raw/) — unedited probe output, kept so every figure above is traceable
 
