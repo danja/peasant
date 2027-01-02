@@ -255,7 +255,10 @@ From making a song with `/song` and `/song-revise`
       person to say what is wrong than the end. Needs Valis to mix a range.
 - [ ] **Cut the reading.** Slow Gel took 92 turns and about 2.4 million tokens in.
       Most is the conversation sent again at each turn. `build_song` does in one
-      call what took four; what is left is reading and editing the score.
+      call what took four; what is left is reading and editing the score. `edit_song` shortens the
+      editing (`docs/entries/2027-01-02_claude_edit-song.md`).
+- [ ] **Run a whole `/song` with `edit_song`.** Only `/song-revise` and a plain request were tried with the model.
+      A new song changes sections, plays and promises together, in one call that must leave the song whole.
 
 - [ ] **Run `/lyrics` with the model** (`docs/entries/2027-01-02_claude_lyrics-command.md`). Only its steps and its example were tried, by hand.
       See whether a small model counts syllables well enough, or spends its turns on refused lines.

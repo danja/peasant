@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { ProviderClient, ProviderError } from '../../src/provider/Client.js';
 import { defineProfile } from '../../src/provider/profiles/generic.js';
 import groq from '../../src/provider/profiles/groq.js';
@@ -351,6 +352,22 @@ test('a network failure is retryable, not a crash', async (t) => {
   assert.ok(err instanceof ProviderError);
   assert.equal(err.retryable, true);
   assert.match(err.message, /request failed: fetch failed/);
+});
+
+// Node's own message is "fetch failed" whatever went wrong. Against a real
+// closed port, because the reason lives in a field only a real failure fills in.
+test('a server that is not running is named, with its address and the reason', async () => {
+  const closed = createServer();
+  await new Promise((resolve) => { closed.listen(0, '127.0.0.1', resolve); });
+  const { port } = closed.address();
+  await new Promise((resolve) => { closed.close(resolve); });
+
+  const client = new ProviderClient({
+    profile: testProfile, name: 'fake', key: '', model: 'm', extraHeaders: {}, extraBody: {},
+    baseUrl: `http://127.0.0.1:${port}/v1`,
+  });
+  const err = await client.complete(ask).catch((e) => e);
+  assert.equal(err.message, `fake: request failed: fetch failed (ECONNREFUSED, http://127.0.0.1:${port})`);
 });
 
 // --- an account refusal wearing a 400 --------------------------------------

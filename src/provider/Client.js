@@ -221,7 +221,7 @@ export class ProviderClient {
       if (e?.name === 'AbortError') throw e;
       // A DNS failure or dropped connection is worth another provider's
       // attention, exactly like a 503.
-      throw new ProviderError(`${this.name}: request failed: ${e.message}`, {
+      throw new ProviderError(`${this.name}: request failed: ${e.message}${whyUnreachable(e, this.#config.baseUrl)}`, {
         provider: this.name, kind: 'network',
       });
     }
@@ -369,6 +369,15 @@ export class ProviderClient {
     if (out.text) { acc.content += out.text; yield { type: 'text', delta: out.text }; }
     if (out.reasoning) { acc.reasoning += out.reasoning; yield { type: 'reasoning', delta: out.reasoning }; }
   }
+}
+
+// Node says only "fetch failed" and keeps the reason in `cause`. A refused
+// connection, a name that does not resolve and a tunnel with nothing behind it
+// are three different repairs, so name the reason and the address tried. The
+// origin only: a URL can carry a credential, and an origin cannot.
+function whyUnreachable(error, baseUrl) {
+  const reason = error.cause?.code ?? error.cause?.message;
+  return ` (${reason ? `${reason}, ` : ''}${new URL(baseUrl).origin})`;
 }
 
 // A key must not cross a network in plaintext. Loopback is exempt because a

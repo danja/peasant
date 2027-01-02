@@ -26,6 +26,12 @@ Kept current at the end of any session that changes it.
       with the on-screen keyboard, and the session coming back after the phone has
       slept. If the phone cannot connect, check for a firewall on port 4180.
 
+## Editing songs with Valis
+
+- [ ] **Restart Valis** from its build of 2 January 2027 or later. An older one has no `edit_song`, which `/song`, `/song-revise` and `/lyrics` now use.
+- [ ] **On the other machine**: update and build Valis there, run `./install.sh` here, and add `edit_song` to `tools` in the
+      `.peasant/mcp.json` of the songs folder ([docs/mcp.md](docs/mcp.md#worked-example-songs)). On `office` the last two are done.
+
 ## Guide vocals with Valis
 
 - [ ] **Restart Valis** from its build of 2 January 2027 or later.

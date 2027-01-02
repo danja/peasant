@@ -194,7 +194,7 @@ order, for 5,197 to 9,536 tokens.
 
 [Valis](https://github.com/danja/valis) is a synthesiser with an MCP server that
 also writes, renders, checks and mixes songs. Four commands in
-`examples/commands/` use seven of its 56 tools:
+`examples/commands/` use eight of its 57 tools:
 
 | Command | What it does |
 |---|---|
@@ -211,13 +211,14 @@ that holds the songs in `artifacts/`, and run `peasant mcp` there once to approv
 { "mcpServers": {
     "valis": {
       "url": "http://localhost:7676/mcp",
-      "tools": ["build_song", "check_song", "mix_song", "tune_mix", "find_sounds", "freesound_search", "freesound_download"]
+      "tools": ["edit_song", "build_song", "check_song", "mix_song", "tune_mix", "find_sounds", "freesound_search", "freesound_download"]
     }
 } }
 ```
 
-Every tool listed is sent with every turn, which is why there are only seven. The
-last three are for recorded sounds, when a request asks for them. `/song` first
+Every tool listed is sent with every turn, which is why there are only eight. The
+last three are for recorded sounds, when a request asks for them. `edit_song` changes the song and its score without rewriting them, so a model needs neither
+an exact copy of the old text nor a script. `/song` first
 looks on this computer with `find_sounds`, in Valis's `audio/` and the `samples/`
 of earlier songs, and takes a file only if it matches well and its licence is
 known. That needs Valis's models (`scripts/shot/fetch-models.sh` there). What it does not
@@ -237,8 +238,8 @@ tokens, and `/song-revise` 10 turns and 74,917.
 `/lyrics` needs no other tools. It writes the words as part of the song's score, where Valis checks that each line has one syllable for
 each note, and the voice is a part of the song like any other. The mix with the guide is called `guide`; after it the voice is set to silent, so
 later mixes are without it. The voice is Gecko, from [Geckospeach](https://github.com/danbri/glitchcan-minigam) by
-[Dan Brickley](https://danbri.org), and needs a Valis of 2 January 2027 or later, built with `./build.sh` beside a checkout of
-[Downspout](https://github.com/danja/downspout). The form of the words is in
+[Dan Brickley](https://danbri.org), and needs a Valis of 2 January 2027 or later, built with `./build.sh`.
+The form of the words is in
 [Valis's documentation](https://github.com/danja/valis/blob/main/docs/songs.md#words). The command has not been run with a model yet.
 
 Peasant waits 120 seconds for an MCP tool. `build_song` starts no render after a

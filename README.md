@@ -79,7 +79,7 @@ peasant works on the directory you start it in. Keep keys in
    { "mcpServers": {
        "valis": {
          "url": "http://localhost:7676/mcp",
-         "tools": ["build_song", "check_song", "mix_song", "tune_mix", "find_sounds", "freesound_search", "freesound_download"]
+         "tools": ["edit_song", "build_song", "check_song", "mix_song", "tune_mix", "find_sounds", "freesound_search", "freesound_download"]
        }
    } }
    ```
