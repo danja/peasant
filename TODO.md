@@ -257,11 +257,10 @@ From making a song with `/song` and `/song-revise`
       Most is the conversation sent again at each turn. `build_song` does in one
       call what took four; what is left is reading and editing the score. `edit_song` shortens the
       editing (`docs/entries/2027-01-02_claude_edit-song.md`).
-- [ ] **Run a whole `/song` with `edit_song`.** Only `/song-revise` and a plain request were tried with the model.
-      A new song changes sections, plays and promises together, in one call that must leave the song whole.
 
-- [ ] **Run `/lyrics` with the model** (`docs/entries/2027-01-02_claude_lyrics-command.md`). Only its steps and its example were tried, by hand.
-      See whether a small model counts syllables well enough, or spends its turns on refused lines.
+- [ ] **Have `/lyrics` ask for a better chorus.** In its first recorded run the tune had a note on every beat, so the title fell across the
+      bar (`docs/entries/2027-01-02_claude_light-the-fire.md`). Ask for the title to start on the first beat with a rest after it, and for the
+      syllables of each line to be counted before the build.
 - [ ] **Try `tune_mix` with the model.** The commands now have the model choose an aim and Valis find
       the levels (`docs/entries/2026-12-30_claude_tuning-loop.md`). The tools were tried without a
       model. Run one `/song-revise` request with the old wording and the new, and compare turns, tokens and figures.
@@ -311,6 +310,9 @@ From `/effect` (`docs/entries/2026-12-27_claude_effect-command.md`).
 - [ ] Revisit the Node floor when v22 reaches end of life, 2027-04-30.
 
 ## Confirmed done
+
+- [x] **A whole `/song` with `edit_song`, and `/lyrics` with the model.** 2027-01-02. `docs/entries/2027-01-02_claude_light-the-fire.md`.
+      Both finished without help. Not covered: whether the song is any good to listen to.
 
 - [x] **A killed task can be resumed, and a closed pipe no longer crashes.**
       2026-12-29. `docs/entries/2026-12-29_claude_killed-tasks.md`. Not covered:
