@@ -26,4 +26,20 @@ No run used Python or any other script on the Turtle, apart from the one `sed` t
 Afterwards `/song` and `/lyrics` were given a last step that makes an MP3 of the mix with ffmpeg. Glimmer was given that step alone, once for each command, and did both. A whole run
 with it has not been made, and `/song-revise` does not have it.
 
-The Valis parts of this are in its `TODO.md`. All of it was measured, and nobody has listened to the song.
+The Valis parts of this are in its `TODO.md`. All of the above was measured.
+
+**Heard, the same day.** Danny listened: the result is very good, and the choice of instruments is rather tame. Bolder sounds would make it more interesting. The cause is in the system more than
+in the model. `/song` copies a starter with five instruments (drum machine, dub bass, strings, electric piano, harp), and the song kept four of them. The fifteen styles between them name four
+basses and six chord instruments, all polite, and no lead. The command also lists 23 instruments that work, grouped by use, with almost nothing about their character, and leaves out the fuzz lead, the Prophet and the Moog.
+
+## The bolder version
+
+`/song` and `/song-revise` now choose from a line in each Valis circuit that says what it suits, whether it is bold, its keys and its character. `build_song` gives a hint when a song keeps the
+starter's own sounds. Glimmer then had one `/song-revise` request: bolder instruments, and no other change.
+
+| Turns | Tokens in | Time | Result |
+|---|---|---|---|
+| 25 | 543,606 | 4 min 51 s | harp to hoover, dub bass to Moog Source, electric piano to Prophet-5, strings to Emulator choir, each opening up over the song |
+
+`score.ttl` is byte for byte the same, and all five promises are kept. The first `edit_song` was refused for a missing final dot, and the model dropped that edit and went on. About seven turns went on
+finding out how `val:transpose` is used. The keys are now covered up to 60% of the time. It is in `valis-artifacts/artifacts/light-the-fire-bold/`, and nobody has listened to it yet.

@@ -2,6 +2,14 @@
 
 Newest first. What happened, the root cause, and what now prevents it.
 
+## 2027-01-02: an effect called an instrument
+
+**What happened.** The worklog named Valis's `skream` as a growl bass that `/song` ignores. It is an effect and makes no sound without an input.
+
+**Root cause.** The name and a line of its description were read, and not its inputs.
+
+**Prevention.** Each playable Valis circuit now has a `# palette` line, and a Valis test checks those lines against the circuits. `/song` chooses from them.
+
 ## 2027-01-02: a command that called a tool nobody offers it
 
 **What happened.** The first `/lyrics` told the model to call `score_song`. The `.peasant/mcp.json` in `docs/mcp.md` offers seven Valis tools, and

@@ -258,9 +258,8 @@ From making a song with `/song` and `/song-revise`
       call what took four; what is left is reading and editing the score. `edit_song` shortens the
       editing (`docs/entries/2027-01-02_claude_edit-song.md`).
 
-- [ ] **Have `/lyrics` ask for a better chorus.** In its first recorded run the tune had a note on every beat, so the title fell across the
-      bar (`docs/entries/2027-01-02_claude_light-the-fire.md`). Ask for the title to start on the first beat with a rest after it, and for the
-      syllables of each line to be counted before the build.
+- [ ] **Try the new `/song` and `/lyrics` wording with the model.** `/song` now asks for bold sounds from Valis's `# palette` lines, and `/lyrics` for a title
+      on the first beat and for syllables counted first. Only `/song-revise` has been run since (`docs/entries/2027-01-02_claude_light-the-fire.md`).
 - [ ] **Try `tune_mix` with the model.** The commands now have the model choose an aim and Valis find
       the levels (`docs/entries/2026-12-30_claude_tuning-loop.md`). The tools were tried without a
       model. Run one `/song-revise` request with the old wording and the new, and compare turns, tokens and figures.
@@ -311,8 +310,11 @@ From `/effect` (`docs/entries/2026-12-27_claude_effect-command.md`).
 
 ## Confirmed done
 
+- [x] **`/song-revise` chooses bolder sounds and makes an MP3.** 2027-01-02. Glimmer changed four instruments of "Light the Fire" and no note
+      (`docs/entries/2027-01-02_claude_light-the-fire.md`). Measured, and not heard yet. It made the MP3 itself.
+
 - [x] **A whole `/song` with `edit_song`, and `/lyrics` with the model.** 2027-01-02. `docs/entries/2027-01-02_claude_light-the-fire.md`.
-      Both finished without help. Not covered: whether the song is any good to listen to.
+      Both finished without help. Danny listened: very good, but tame instruments (see "Songs with Valis").
 
 - [x] **A killed task can be resumed, and a closed pipe no longer crashes.**
       2026-12-29. `docs/entries/2026-12-29_claude_killed-tasks.md`. Not covered:

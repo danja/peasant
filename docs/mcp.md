@@ -243,7 +243,7 @@ The form of the words is in
 [Valis's documentation](https://github.com/danja/valis/blob/main/docs/songs.md#words). It was tried once on the local model, for two
 verses and a chorus: 28 turns and 464,263 tokens in ([worklog](entries/2027-01-02_claude_light-the-fire.md)).
 
-`/song` and `/lyrics` end by making an MP3 of their last mix with [ffmpeg](https://ffmpeg.org), beside the WAV that Valis writes. Without ffmpeg they say so and
+`/song`, `/song-revise` and `/lyrics` end by making an MP3 of their last mix with [ffmpeg](https://ffmpeg.org), beside the WAV that Valis writes. Without ffmpeg they say so and
 leave only the WAV.
 
 Peasant waits 120 seconds for an MCP tool. `build_song` starts no render after a
