@@ -193,13 +193,14 @@ order, for 5,197 to 9,536 tokens.
 ## Worked example: songs
 
 [Valis](https://github.com/danja/valis) is a synthesiser with an MCP server that
-also writes, renders, checks and mixes songs. Three commands in
-`examples/commands/` use seven of its 56 tools:
+also writes, renders, checks and mixes songs. Four commands in
+`examples/commands/` use eight of its 56 tools:
 
 | Command | What it does |
 |---|---|
 | `/song <what it should be like>` | Turns the request into three to five promises that can be measured, writes a song, renders it, tests the promises and checks it as music, revises it at most twice, and mixes `v1` |
 | `/song-check <song.ttl>` | Reports loudness, sections and hints, and changes nothing. `jiggy` or `reaper` in place of a file checks what is open there |
+| `/lyrics <song.ttl> <what it is about>` | Writes words and a tune for a finished song, sung as a guide by a synthetic voice, and mixes a version with it. Valis must be built with the voice (`VALIS_WITH_GECKO`) |
 | `/song-revise <song.ttl> <what to change>` | Makes one change, has Valis list what moved, and mixes the next version |
 
 Copy them to `~/.config/peasant/commands/` and start Valis,

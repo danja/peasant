@@ -102,6 +102,7 @@ recognising sounds needs the [models Valis uses](https://github.com/danja/valis#
 | `/effect <effect.ttl> <change>` | Changes an effect, keeping a copy of the old one |
 | `/song <what it should be like>` | Turns the request into promises that can be measured, then writes, renders, checks and mixes a song |
 | `/song-revise <song.ttl> <change>` | Makes one change, compares before with after, and mixes the next version |
+| `/lyrics <song.ttl> <what it is about>` | Writes words and a tune for a finished song, has a synthetic voice sing them as a guide for a singer, and mixes a version with it |
 | `/song-check <song.ttl, jiggy or reaper>` | Reports loudness, sections and hints on a song file or an open project, and changes nothing |
 
 Results so far include an
