@@ -257,6 +257,8 @@ From making a song with `/song` and `/song-revise`
       Most is the conversation sent again at each turn. `build_song` does in one
       call what took four; what is left is reading and editing the score.
 
+- [ ] **Run `/lyrics` with the model** (`docs/entries/2027-01-02_claude_lyrics-command.md`). Only its steps and its example were tried, by hand.
+      See whether a small model counts syllables well enough, or spends its turns on refused lines.
 - [ ] **Try `tune_mix` with the model.** The commands now have the model choose an aim and Valis find
       the levels (`docs/entries/2026-12-30_claude_tuning-loop.md`). The tools were tried without a
       model. Run one `/song-revise` request with the old wording and the new, and compare turns, tokens and figures.

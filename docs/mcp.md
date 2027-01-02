@@ -179,9 +179,9 @@ peasant an account of its own with the `reader` role, put that token in
 } }
 ```
 
-Its two tools cost 341 tokens a turn, measured. Copy
-`examples/commands/recall.md` to `~/.config/peasant/commands/` for a `/recall`
-command that searches DIM and answers with links.
+Its two tools cost 341 tokens a turn, measured. `./install.sh`
+installs `examples/commands/recall.md` as a `/recall` command that searches DIM and
+answers with links.
 
 `todo.md`, in the same place, gives `/todo`: the open tasks of the DIM project
 whose Repository field is this repository's remote. DIM does not match on names,
@@ -194,7 +194,7 @@ order, for 5,197 to 9,536 tokens.
 
 [Valis](https://github.com/danja/valis) is a synthesiser with an MCP server that
 also writes, renders, checks and mixes songs. Four commands in
-`examples/commands/` use eight of its 56 tools:
+`examples/commands/` use seven of its 56 tools:
 
 | Command | What it does |
 |---|---|
@@ -203,7 +203,7 @@ also writes, renders, checks and mixes songs. Four commands in
 | `/lyrics <song.ttl> <what it is about>` | Writes words and a tune for a finished song, sung as a guide by a synthetic voice, and mixes a version with it. Valis must be built with the voice (`VALIS_WITH_GECKO`) |
 | `/song-revise <song.ttl> <what to change>` | Makes one change, has Valis list what moved, and mixes the next version |
 
-Copy them to `~/.config/peasant/commands/` and start Valis,
+Run `./install.sh` in the checkout to install them, and start Valis,
 which starts its MCP server. Then put this in `.peasant/mcp.json` of the folder
 that holds the songs in `artifacts/`, and run `peasant mcp` there once to approve it:
 
@@ -233,6 +233,13 @@ and runs have taken from 14 turns to 49. If it does stop, raise the limit and
 type `continue`; the conversation is kept. The shortest sent 157,000 tokens and the
 longest 1.36 million, so use a local model. `/song-check` took 3 turns and 12,562
 tokens, and `/song-revise` 10 turns and 74,917.
+
+`/lyrics` needs no other tools. It writes the words as part of the song's score, where Valis checks that each line has one syllable for
+each note, and the voice is a part of the song like any other. The mix with the guide is called `guide`; after it the voice is set to silent, so
+later mixes are without it. The voice is Gecko, from [Geckospeach](https://github.com/danbri/glitchcan-minigam) by
+[Dan Brickley](https://danbri.org), and needs a Valis of 2 January 2027 or later, built with `./build.sh` beside a checkout of
+[Downspout](https://github.com/danja/downspout). The form of the words is in
+[Valis's documentation](https://github.com/danja/valis/blob/main/docs/songs.md#words). The command has not been run with a model yet.
 
 Peasant waits 120 seconds for an MCP tool. `build_song` starts no render after a
 minute, says that it is unfinished, and goes on from there when called again.
@@ -266,8 +273,8 @@ from sines and noise. The recordings are never played.
 `/instrument-revise <instrument.ttl> <what to change>` makes one change to a finished one. It keeps a copy
 of the instrument first, renders the same notes before and after, and reports what moved.
 
-Copy the two files, `instrument.md` and `instrument-revise.md`, from `examples/commands/` to
-`~/.config/peasant/commands/` and start a Valis that has `trace_sound` (27 December 2026 or later). In the folder to work in, put this in
+Run `./install.sh` to install the two commands, `instrument.md` and `instrument-revise.md` in `examples/commands/`,
+and start a Valis that has `trace_sound` (27 December 2026 or later). In the folder to work in, put this in
 `.peasant/mcp.json` and run `peasant mcp` once to approve it:
 
 ```json

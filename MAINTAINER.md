@@ -26,10 +26,17 @@ Kept current at the end of any session that changes it.
       with the on-screen keyboard, and the session coming back after the phone has
       slept. If the phone cannot connect, check for a firewall on port 4180.
 
+## Guide vocals with Valis
+
+- [ ] **Restart Valis** from its build of 2 January 2027 or later.
+- [ ] **Run `./install.sh`**, which brings the installed commands up to date. The first `/lyrics` called a tool,
+      `score_song`, that the setup in [docs/mcp.md](docs/mcp.md#worked-example-songs) does not offer.
+- [ ] **Try `/lyrics` on a finished song**, and listen to `mixes/<title>-guide.wav`. Nobody has heard the voice in a song yet.
+
 ## Tuning songs and effects with Valis
 
 - [ ] **Restart Valis** from its new build. An older one has no `tune_mix` or `tune_circuit`.
-- [ ] **Copy the commands again**: `cp examples/commands/{song,song-revise,effect}.md ~/.config/peasant/commands/`
+- [ ] **Run `./install.sh`**: the installed `/song`, `/song-revise` and `/effect` are older than the ones here
 - [ ] **Add the tools to `.peasant/mcp.json`** where you work: `tune_mix` for songs, `tune_circuit` for effects
       ([docs/mcp.md](docs/mcp.md#worked-example-songs)). Then run `peasant mcp` there to approve the change.
 - [ ] **Start the local model on port 8081** and try one `/song-revise` and one `/effect`. It was not running on 30 December.

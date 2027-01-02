@@ -2,6 +2,16 @@
 
 Newest first. What happened, the root cause, and what now prevents it.
 
+## 2027-01-02: a command that called a tool nobody offers it
+
+**What happened.** The first `/lyrics` told the model to call `score_song`. The `.peasant/mcp.json` in `docs/mcp.md` offers seven Valis tools, and
+that is not one of them, so the command would have stopped half way.
+
+**Root cause.** The steps were tried with Valis's command line, which has every operation. The list of tools was not read.
+
+**Prevention.** Compare the tools a command names with the list in `docs/mcp.md` before adding it. `build_song` makes the same checks, so
+the command now uses that alone.
+
 ## 2026-12-29: a killed task left nothing to resume
 
 **What happened.** Killing an interactive session in the middle of a long `/song`

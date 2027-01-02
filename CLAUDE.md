@@ -62,6 +62,9 @@ zero-dependency and no-native rules still matter, because they are what stop a
   symlink from the PATH both work. It resolves its own location through symlinks
   and **must never `cd`**: the working directory is the workspace, not the
   installation. `tests/guard/launcher.test.js` holds it to that.
+- `install.sh`: sets up a checkout for a user, or brings the setup up to date. POSIX sh. It copies `example.env`
+  (once) and `examples/commands/`, and links the launcher. It asks `src/config/Env.js` and `src/cli/commands.js`
+  where files go and must not repeat those rules. `tests/unit/install.test.js` runs it
 - `bin/` — `peasant.js` (entry), `probe-runtime.js` (the CPU/runtime probe),
   `probe-node-matrix.sh` (the same probe across Node majors), `probe-providers.js`,
   `measure-task.js` (one fixed task, run repeatedly, numbers out) with its tasks in

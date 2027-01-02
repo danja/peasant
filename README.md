@@ -36,19 +36,22 @@ Each is a separate program that peasant talks to over
 
 ```sh
 git clone https://github.com/danja/peasant && cd peasant
-mkdir -p ~/.config/peasant && cp example.env ~/.config/peasant/.env
+./install.sh
 $EDITOR ~/.config/peasant/.env        # a local model, or a key; Groq and Mistral have free tiers
 
-./peasant doctor                      # what it found and what it will use
-./peasant                             # an interactive session
+peasant doctor                        # what it found and what it will use
+peasant                               # an interactive session
 ```
 
-There is nothing to install or build. To use it from anywhere, link the launcher
-into your PATH:
+There is nothing to build or download: peasant runs from the checkout.
+`install.sh` creates your `.env` if there is none, copies the commands in
+`examples/commands/` to `~/.config/peasant/commands/`, and links the launcher into
+`~/.local/bin`, unless `peasant` already runs this checkout.
 
-```sh
-ln -s "$PWD/peasant" ~/.local/bin/peasant
-```
+**Run `./install.sh` again after a `git pull`**, since the copied commands do not
+follow the checkout. It never touches an existing `.env`. A command that differs is
+replaced, and your old copy is kept beside it, as `song.md.bak`. To keep a changed
+command of your own, give it another name.
 
 peasant works on the directory you start it in. Keep keys in
 `~/.config/peasant/.env`, not in the project you are working on.
@@ -60,12 +63,8 @@ peasant works on the directory you start it in. Keep keys in
 1. Build and start [Valis](https://github.com/danja/valis#building). The standalone
    app starts its MCP server by itself, on port 7676. The commands expect the
    checkout at `~/github/valis`, because they copy its patterns and starter files.
-2. Install the example commands from the root of the Peasant checkout.
-
-   ```sh
-   mkdir -p ~/.config/peasant/commands
-   cp examples/commands/*.md ~/.config/peasant/commands/
-   ```
+2. Run `./install.sh` in the Peasant checkout if you have not, or not since updating it.
+   It installs the commands.
 
    **Missing `/song` in `/help`?** Peasant doesn't load `examples/commands/`
    automatically. Check that `song.md` is in the directory above or in
